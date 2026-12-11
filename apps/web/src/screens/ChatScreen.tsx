@@ -28,6 +28,7 @@ import { ChannelSidebar } from '../components/ChannelSidebar';
 import { ChannelView } from '../components/ChannelView';
 import type { ComposerDraft } from '../components/Composer';
 import { Drawer, MenuButton } from '../components/Drawer';
+import { InstallPrompt } from '../components/InstallPrompt';
 import { sortChannelsForSidebar } from '../components/ChannelList';
 import { idbKeyStore, setCachedAccountId } from '../db/key-store';
 import type {
@@ -758,94 +759,97 @@ export function ChannelShell({
   );
 
   return (
-    <div className={`chat-layout${drawerOpen ? ' chat-layout-drawer-open' : ''}`}>
-      <aside className="chat-sidebar" aria-label="Server">
-        {sidebar()}
-      </aside>
+    <>
+      <InstallPrompt />
+      <div className={`chat-layout${drawerOpen ? ' chat-layout-drawer-open' : ''}`}>
+        <aside className="chat-sidebar" aria-label="Server">
+          {sidebar()}
+        </aside>
 
-      <div className="chat-main">
-        {selected !== undefined ? (
-          <ChannelView
-            channel={selected}
-            messages={messages}
-            outboxItems={outboxItems}
-            senderNames={senderNames}
-            currentAccountId={account.id}
-            syncing={sync?.syncing ?? false}
-            caughtUp={sync?.caughtUp ?? false}
-            sending={outbox?.sending ?? false}
-            canSend={canSend}
-            sendNotice={sendNotice}
-            error={error}
-            drawerOpen={drawerOpen}
-            onOpenDrawer={() => setDrawerOpen(true)}
-            onSend={handleSend}
-            gifEnabled={config.gifEnabled}
-            gifApiKey={config.gifClientKey ?? ''}
-            onSendGif={handleSendGif}
-            onRetry={handleRetry}
-            onRemove={handleRemove}
-            menuButtonRef={menuButtonRef}
+        <div className="chat-main">
+          {selected !== undefined ? (
+            <ChannelView
+              channel={selected}
+              messages={messages}
+              outboxItems={outboxItems}
+              senderNames={senderNames}
+              currentAccountId={account.id}
+              syncing={sync?.syncing ?? false}
+              caughtUp={sync?.caughtUp ?? false}
+              sending={outbox?.sending ?? false}
+              canSend={canSend}
+              sendNotice={sendNotice}
+              error={error}
+              drawerOpen={drawerOpen}
+              onOpenDrawer={() => setDrawerOpen(true)}
+              onSend={handleSend}
+              gifEnabled={config.gifEnabled}
+              gifApiKey={config.gifClientKey ?? ''}
+              onSendGif={handleSendGif}
+              onRetry={handleRetry}
+              onRemove={handleRemove}
+              menuButtonRef={menuButtonRef}
+            />
+          ) : channels.length === 0 && loaded ? (
+            <ChannelPlaceholder
+              title="Channels"
+              drawerOpen={drawerOpen}
+              onOpenDrawer={() => setDrawerOpen(true)}
+              menuButtonRef={menuButtonRef}
+            >
+              <div className="empty-state">
+                <p>No channels yet.</p>
+                {isAdmin ? (
+                  <button type="button" onClick={openCreateDialog}>
+                    Create the first channel
+                  </button>
+                ) : (
+                  <p className="note">Ask an admin to create a channel.</p>
+                )}
+              </div>
+            </ChannelPlaceholder>
+          ) : (
+            <ChannelPlaceholder
+              title="Channels"
+              drawerOpen={drawerOpen}
+              onOpenDrawer={() => setDrawerOpen(true)}
+              menuButtonRef={menuButtonRef}
+            >
+              <p className="sync-progress" role="status">
+                {sync?.syncing === true ? 'Catching up…' : 'Opening…'}
+              </p>
+            </ChannelPlaceholder>
+          )}
+        </div>
+
+        {drawerOpen && (
+          <Drawer
+            title="Menu"
+            onClose={() => setDrawerOpen(false)}
+            returnFocusRef={menuButtonRef}
+          >
+            {sidebar(() => setDrawerOpen(false))}
+          </Drawer>
+        )}
+
+        {dialog?.mode === 'create' && (
+          <ChannelDialog
+            mode="create"
+            onClose={() => setDialog(null)}
+            onSubmit={handleCreate}
           />
-        ) : channels.length === 0 && loaded ? (
-          <ChannelPlaceholder
-            title="Channels"
-            drawerOpen={drawerOpen}
-            onOpenDrawer={() => setDrawerOpen(true)}
-            menuButtonRef={menuButtonRef}
-          >
-            <div className="empty-state">
-              <p>No channels yet.</p>
-              {isAdmin ? (
-                <button type="button" onClick={openCreateDialog}>
-                  Create the first channel
-                </button>
-              ) : (
-                <p className="note">Ask an admin to create a channel.</p>
-              )}
-            </div>
-          </ChannelPlaceholder>
-        ) : (
-          <ChannelPlaceholder
-            title="Channels"
-            drawerOpen={drawerOpen}
-            onOpenDrawer={() => setDrawerOpen(true)}
-            menuButtonRef={menuButtonRef}
-          >
-            <p className="sync-progress" role="status">
-              {sync?.syncing === true ? 'Catching up…' : 'Opening…'}
-            </p>
-          </ChannelPlaceholder>
+        )}
+
+        {dialog?.mode === 'edit' && (
+          <ChannelDialog
+            mode="edit"
+            channel={dialog.channel}
+            onClose={() => setDialog(null)}
+            onSubmit={(input) => handleEdit(dialog.channel, input)}
+          />
         )}
       </div>
-
-      {drawerOpen && (
-        <Drawer
-          title="Menu"
-          onClose={() => setDrawerOpen(false)}
-          returnFocusRef={menuButtonRef}
-        >
-          {sidebar(() => setDrawerOpen(false))}
-        </Drawer>
-      )}
-
-      {dialog?.mode === 'create' && (
-        <ChannelDialog
-          mode="create"
-          onClose={() => setDialog(null)}
-          onSubmit={handleCreate}
-        />
-      )}
-
-      {dialog?.mode === 'edit' && (
-        <ChannelDialog
-          mode="edit"
-          channel={dialog.channel}
-          onClose={() => setDialog(null)}
-          onSubmit={(input) => handleEdit(dialog.channel, input)}
-        />
-      )}
-    </div>
+    </>
   );
 }
 

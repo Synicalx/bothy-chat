@@ -13,6 +13,11 @@ import {
   TEST_TOTP_ENC_KEY,
 } from './helpers';
 
+/** Test-only P-256 key pair; not a real deployment secret. */
+const TEST_VAPID_PUBLIC_KEY =
+  'BHpz8JptRb3FsAYq92X0sxzkKGnCVi2K4rGlHgTCL49YdSTizBPehZg3WZre8KJlt5WrL1jO-KVD0oUDVZ0g678';
+const TEST_VAPID_PRIVATE_KEY = 'iF2pY3ScztnfwGswROfBLm3cZBbumIQ6BAYbq1V9cDw';
+
 async function readConfig(env: RawEnv = makeEnv()): Promise<PublicConfig> {
   const response = await requestApi('/api/config', { env });
   expect(response.status).toBe(200);
@@ -60,17 +65,26 @@ describe('GET /api/config', () => {
     const body = await readConfig(
       makeEnv({
         KLIPY_API_KEY: 'klipy-test-key',
-        VAPID_PUBLIC_KEY: 'vapid-public-key',
-        VAPID_PRIVATE_KEY: 'vapid-private-key',
       }),
     );
 
     expect(body.gifEnabled).toBe(true);
     expect(body.gifProvider).toBe('klipy');
     expect(body.gifClientKey).toBe('klipy-test-key');
-    // Push remains unimplemented in M7.
     expect(body.pushEnabled).toBe(false);
-    expect(Object.hasOwn(body, 'vapidPublicKey')).toBe(false);
+  });
+
+  it('advertises push and the public VAPID key only when both keys are set', async () => {
+    const body = await readConfig(
+      makeEnv({
+        VAPID_PUBLIC_KEY: TEST_VAPID_PUBLIC_KEY,
+        VAPID_PRIVATE_KEY: TEST_VAPID_PRIVATE_KEY,
+      }),
+    );
+
+    expect(body.pushEnabled).toBe(true);
+    expect(body.vapidPublicKey).toBe(TEST_VAPID_PUBLIC_KEY);
+    expect(body.gifEnabled).toBe(false);
   });
 
   it('omits the GIF key and does not advertise the picker when unset', async () => {
@@ -96,23 +110,37 @@ describe('GET /api/config', () => {
     }
   });
 
-  it('never exposes VAPID values while push is unimplemented in M1', async () => {
+  it('exposes only the public VAPID key and never the private key', async () => {
     const env = makeEnv({
-      VAPID_PUBLIC_KEY: 'vapid-public-value',
-      VAPID_PRIVATE_KEY: 'vapid-private-value',
+      VAPID_PUBLIC_KEY: TEST_VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY: TEST_VAPID_PRIVATE_KEY,
     });
 
     const response = await requestApi('/api/config', { env });
     const text = await response.text();
 
-    expect(text).not.toContain('vapid-public-value');
-    expect(text).not.toContain('vapid-private-value');
+    expect(text).toContain(TEST_VAPID_PUBLIC_KEY);
+    expect(text).not.toContain(TEST_VAPID_PRIVATE_KEY);
     expect(text).not.toContain('VAPID_PRIVATE_KEY');
+  });
+
+  it('does not advertise push unless both VAPID keys are present', async () => {
+    const onlyPublic = await readConfig(
+      makeEnv({ VAPID_PUBLIC_KEY: TEST_VAPID_PUBLIC_KEY }),
+    );
+    expect(onlyPublic.pushEnabled).toBe(false);
+    expect(Object.hasOwn(onlyPublic, 'vapidPublicKey')).toBe(false);
+
+    const onlyPrivate = await readConfig(
+      makeEnv({ VAPID_PRIVATE_KEY: TEST_VAPID_PRIVATE_KEY }),
+    );
+    expect(onlyPrivate.pushEnabled).toBe(false);
+    expect(Object.hasOwn(onlyPrivate, 'vapidPublicKey')).toBe(false);
   });
 
   it('never exposes secrets, instance slug, or the allowed origin', async () => {
     const setupSecret = 'setup-secret-value';
-    const vapidPrivateSecret = 'vapid-private-secret';
+    const vapidPrivateSecret = TEST_VAPID_PRIVATE_KEY;
     const instanceSlugSecret = 'instance-slug-secret';
 
     const env = makeEnv({

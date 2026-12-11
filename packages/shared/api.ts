@@ -241,3 +241,24 @@ export interface MediaUploadResponse {
   /** Ciphertext byte length, echoed back for the envelope. */
   readonly bytes: number;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Push                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/** The browser-generated Web Push subscription key pair. */
+export interface PushSubscriptionKeys {
+  readonly p256dh: string;
+  readonly auth: string;
+}
+
+/** POST /api/push/subscribe */
+export interface PushSubscribeRequest {
+  readonly endpoint: string;
+  readonly keys: PushSubscriptionKeys;
+}
+
+/** DELETE /api/push/subscribe */
+export interface PushUnsubscribeRequest {
+  readonly endpoint: string;
+}

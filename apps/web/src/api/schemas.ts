@@ -21,6 +21,7 @@ import {
   MAX_UPLOAD_BYTES,
   MEDIA_FRAMING_BYTES,
   PAGE_SIZE,
+  PUSH_ENDPOINT_MAX_LENGTH,
   TOTP_DIGITS,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
@@ -262,6 +263,37 @@ export const MAX_MEDIA_BLOB_BYTES = MAX_UPLOAD_BYTES + MEDIA_FRAMING_BYTES;
 
 export const mediaKindInput = z.enum(MEDIA_KINDS);
 export const mediaIdInput = z.uuid();
+
+/* -------------------------------------------------------------------------- */
+/* Push requests                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** Push endpoints are browser-issued HTTPS URLs; nothing else is accepted. */
+export const pushEndpointInput = z
+  .url()
+  .max(PUSH_ENDPOINT_MAX_LENGTH)
+  .refine((value) => value.startsWith('https://'), {
+    message: 'Push endpoint must be HTTPS',
+  });
+
+/** Base64url without padding, as produced by the browser subscription. */
+export const pushKeyInput = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[A-Za-z0-9_-]+$/, { message: 'Push key must be base64url' });
+
+export const pushSubscribeInput = z.strictObject({
+  endpoint: pushEndpointInput,
+  keys: z.strictObject({
+    p256dh: pushKeyInput,
+    auth: pushKeyInput,
+  }),
+});
+
+export const pushUnsubscribeInput = z.strictObject({
+  endpoint: pushEndpointInput,
+});
 
 /* -------------------------------------------------------------------------- */
 /* Message requests                                                           */

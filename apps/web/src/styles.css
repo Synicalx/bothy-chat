@@ -1402,9 +1402,232 @@ button:disabled {
   overflow-y: auto;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Settings and install prompt (M8)                                           */
+/* -------------------------------------------------------------------------- */
+
+.sidebar-settings-link {
+  display: block;
+  padding: 0.4rem 0.1rem;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sidebar-settings-link:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.sidebar-settings-link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.settings-card {
+  width: min(100%, 40rem);
+}
+
+.settings-back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-back:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.settings-back:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.settings-section {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.settings-section h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.settings-details {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1rem 0 0;
+}
+
+.settings-detail dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings-detail dd {
+  margin: 0.1rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-logout {
+  margin-top: 1.25rem;
+}
+
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.settings-toggle-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-toggle-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.settings-toggle-status {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.settings-switch {
+  position: relative;
+  flex: none;
+  width: 3.1rem;
+  min-height: 1.8rem;
+  margin-top: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+
+.settings-switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.22rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateY(-50%);
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease;
+}
+
+.settings-switch[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.settings-switch[aria-checked="true"]::after {
+  background: #071018;
+  transform: translate(1.25rem, -50%);
+}
+
+.settings-error {
+  margin: 0.85rem 0 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.settings-note {
+  margin: 0.9rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.install-banner {
+  position: fixed;
+  z-index: 15;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: min(calc(100% - 2rem), 34rem);
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+}
+
+.install-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.install-banner-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.install-banner-note {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.install-banner-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.install-banner-install {
+  min-height: 2.25rem;
+  margin-top: 0;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.875rem;
+}
+
+.install-banner-dismiss {
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  margin-top: 0;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
 @media (max-width: 48rem) {
   .shell {
     padding: 0;
+  }
+
+  .settings-card {
+    width: 100%;
+    min-height: 100dvh;
+    padding:
+      max(1.5rem, env(safe-area-inset-top))
+      1.25rem
+      max(1.5rem, env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+  }
+
+  .install-banner {
+    width: calc(100% - 1.5rem);
   }
 
   .chat-layout {

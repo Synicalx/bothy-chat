@@ -4,13 +4,22 @@ import { ChatScreen } from './screens/ChatScreen';
 import { JoinScreen } from './screens/JoinScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { ResetScreen } from './screens/ResetScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { WaitingScreen } from './screens/WaitingScreen';
 import { isKnownRoute, navigate, useRoute, type Route } from './router';
 import { AppProvider, useApp, type SessionState } from './state/app';
 
-type Screen = 'setup' | 'join' | 'reset' | 'login' | 'unlock' | 'waiting' | 'chat';
+type Screen =
+  | 'setup'
+  | 'join'
+  | 'reset'
+  | 'login'
+  | 'unlock'
+  | 'waiting'
+  | 'chat'
+  | 'settings';
 
 interface Decision {
   readonly screen: Screen | null;
@@ -50,6 +59,8 @@ function decide(
       case '/chat':
       case '/channels/:id':
         return show('chat');
+      case '/settings':
+        return show('settings');
     }
   } else {
     switch (route.path) {
@@ -67,6 +78,7 @@ function decide(
       case '/waiting':
       case '/chat':
       case '/channels/:id':
+      case '/settings':
         return redirect('/login');
     }
   }
@@ -108,6 +120,8 @@ function AppRoutes() {
       return <WaitingScreen />;
     case 'chat':
       return <ChatScreen />;
+    case 'settings':
+      return <SettingsScreen />;
     default:
       return <Redirecting />;
   }

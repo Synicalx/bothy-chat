@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiClientError, postJson } from './transport';
+import { ApiClientError, deleteJson, postJson } from './transport';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -63,6 +63,12 @@ describe('postJson', () => {
     await expect(postJson('/api/logout', {})).resolves.toBeUndefined();
   });
 
+  it('returns undefined for a successful response with no body', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 201 }));
+
+    await expect(postJson('/api/push/subscribe', {})).resolves.toBeUndefined();
+  });
+
   it('maps an API error envelope to a generic client error', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
@@ -105,5 +111,25 @@ describe('postJson', () => {
     await expect(postJson('/api/example', {})).rejects.toMatchObject({
       kind: 'invalid_response',
     });
+  });
+});
+
+describe('deleteJson', () => {
+  it('sends a same-origin DELETE with the JSON mutation headers', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(
+      deleteJson('/api/push/subscribe', { endpoint: 'https://push.example.test/x' }),
+    ).resolves.toBeUndefined();
+
+    const init = lastInit();
+    const headers = init.headers as Record<string, string>;
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/push/subscribe');
+    expect(init.method).toBe('DELETE');
+    expect(init.credentials).toBe('same-origin');
+    expect(init.body).toBe('{"endpoint":"https://push.example.test/x"}');
+    expect(headers['Content-Type']).toBe('application/json');
+    expect(headers['X-Bothy']).toBe('1');
+    expect(headers.Origin).toBeUndefined();
   });
 });

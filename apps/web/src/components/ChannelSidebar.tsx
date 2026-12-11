@@ -1,4 +1,5 @@
 import type { StoredChannel, StoredMember } from '../db/idb';
+import { AppLink } from './AppLink';
 import { ChannelList } from './ChannelList';
 import { MemberList } from './MemberList';
 
@@ -20,7 +21,7 @@ interface ChannelSidebarProps {
 
 /**
  * The sidebar and drawer share this content: server name, channels, members,
- * and the signed-in account with the only destructive action, log out.
+ * and the signed-in account with a settings link and log out.
  */
 export function ChannelSidebar({
   serverName,
@@ -78,6 +79,9 @@ export function ChannelSidebar({
 
       <div className="sidebar-account">
         <p className="sidebar-username">{username}</p>
+        <AppLink href="/settings" className="sidebar-settings-link">
+          Settings
+        </AppLink>
         <button
           type="button"
           className="button-secondary"

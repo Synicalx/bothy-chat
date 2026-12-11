@@ -62,6 +62,8 @@ export interface AuthContext {
   readonly media: R2Bucket;
   readonly now: Date;
   readonly ip: string;
+  /** Schedule work that may finish after the response is returned. */
+  readonly waitUntil: (promise: Promise<unknown>) => void;
 }
 
 type SetupAccountBody = z.infer<typeof setupAccountBody>;

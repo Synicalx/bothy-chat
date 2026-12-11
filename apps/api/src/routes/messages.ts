@@ -23,6 +23,7 @@ import {
 } from '../db';
 import type { MessageRow } from '../db';
 import { jsonError, jsonResponse, rateLimited } from '../http';
+import { sendPushFanOut } from '../push/fanout';
 import type { AuthContext } from './auth';
 
 /* -------------------------------------------------------------------------- */
@@ -224,6 +225,11 @@ export async function postMessage(
     }
     throw error;
   }
+
+  // Only a genuinely new insert notifies other devices. The waitUntil promise
+  // never delays or fails this response, and a repeat id returned above never
+  // reaches this point.
+  ctx.waitUntil(sendPushFanOut(ctx, caller.id));
 
   return messageResponse(row);
 }

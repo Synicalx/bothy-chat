@@ -9,13 +9,23 @@ import type {
   MediaKind,
   MediaUploadResponse,
   PatchChannelRequest,
+  PushSubscribeRequest,
+  PushUnsubscribeRequest,
   RotateKeysResponse,
   RotateSeal,
   SendMessageRequest,
   SendMessageResponse,
   SyncResponse,
 } from '@bothy/shared';
-import { ApiClientError, getBlob, getJson, patchJson, postBytes, postJson } from './transport';
+import {
+  ApiClientError,
+  deleteJson,
+  getBlob,
+  getJson,
+  patchJson,
+  postBytes,
+  postJson,
+} from './transport';
 import type { RequestOptions } from './transport';
 import {
   channelIdInput,
@@ -38,6 +48,8 @@ import {
   mediaUploadResponse,
   membersResponse,
   patchChannelInput,
+  pushSubscribeInput,
+  pushUnsubscribeInput,
   registerInput,
   resetInput,
   resetValidateInput,
@@ -287,6 +299,29 @@ export async function uploadMedia(
 export async function getMediaBlob(id: string): Promise<Blob> {
   const validId = parseInput(mediaIdInput, id);
   return getBlob(`/api/media/${validId}`);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Push                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Stores the browser subscription. The route returns 201 and the body is not
+ * needed by the client, so only success or failure matters here.
+ */
+export async function postPushSubscribe(
+  input: PushSubscribeRequest,
+): Promise<void> {
+  const body = parseInput(pushSubscribeInput, input);
+  await postJson('/api/push/subscribe', body);
+}
+
+/** Removes one browser subscription for the signed-in account. */
+export async function deletePushSubscribe(
+  input: PushUnsubscribeRequest,
+): Promise<void> {
+  const body = parseInput(pushUnsubscribeInput, input);
+  await deleteJson('/api/push/subscribe', body);
 }
 
 /* -------------------------------------------------------------------------- */

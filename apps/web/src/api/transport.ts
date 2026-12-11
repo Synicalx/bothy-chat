@@ -95,6 +95,15 @@ export async function patchJson(
   return sendJson('PATCH', path, body, options);
 }
 
+/** DELETE variant of `postJson`, used for push unsubscription. */
+export async function deleteJson(
+  path: string,
+  body: unknown,
+  options: RequestOptions = {},
+): Promise<unknown> {
+  return sendJson('DELETE', path, body, options);
+}
+
 /**
  * Upload raw ciphertext. Media upload is the only octet-stream route: the body
  * is already an encrypted `0x01` blob, so no JSON wrapper is created here.
@@ -169,7 +178,7 @@ export async function getBlob(path: string, signal?: AbortSignal): Promise<Blob>
 }
 
 async function sendJson(
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'DELETE',
   path: string,
   body: unknown,
   options: RequestOptions,
@@ -202,8 +211,21 @@ async function sendJson(
     return undefined;
   }
 
+  let text: string;
   try {
-    return await response.json();
+    text = await response.text();
+  } catch {
+    throw new ApiClientError('invalid_response');
+  }
+
+  // A successful response may legitimately have no body (some 201 routes).
+  if (text.length === 0) {
+    return undefined;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
   } catch {
     throw new ApiClientError('invalid_response');
   }

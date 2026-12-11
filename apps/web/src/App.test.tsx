@@ -10,6 +10,10 @@ vi.mock('./screens/ChatScreen', () => ({
   ChatScreen: () => <h1>Chat shell</h1>,
 }));
 
+vi.mock('./screens/SettingsScreen', () => ({
+  SettingsScreen: () => <h1>Settings shell</h1>,
+}));
+
 function configFor(setupRequired: boolean): PublicConfig {
   return {
     serverName: 'Example Chat',
@@ -148,6 +152,28 @@ describe('App routing guards', () => {
 
   it('redirects a signed-out visitor away from /chat to login', async () => {
     window.history.replaceState(null, '', '/chat');
+    mockServer({ setupRequired: false });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('shows settings for a signed-in session', async () => {
+    window.history.replaceState(null, '', '/settings');
+    mockServer({ setupRequired: false, signedIn: true });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Settings shell' }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/settings');
+  });
+
+  it('redirects a signed-out visitor away from /settings to login', async () => {
+    window.history.replaceState(null, '', '/settings');
     mockServer({ setupRequired: false });
 
     render(<App />);

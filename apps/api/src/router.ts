@@ -81,6 +81,12 @@ import {
   postMedia,
 } from './routes/media';
 import { getSync, syncQuery } from './routes/sync';
+import {
+  deletePushSubscribe,
+  postPushSubscribe,
+  pushSubscribeBody,
+  pushUnsubscribeBody,
+} from './routes/push';
 import { jsonError, jsonResponse, rateLimited } from './http';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -156,6 +162,22 @@ function postRoute<B>(
 ): Route {
   return {
     method: 'POST',
+    mutation: true,
+    query: emptyQuery,
+    params: null,
+    body,
+    rawBody: false,
+    handle: (ctx, input) => handle(ctx, input.body as B),
+  };
+}
+
+/** A DELETE with a JSON body, used where the secret/selector must not be in a URL. */
+function deleteBodyRoute<B>(
+  body: z.ZodType<B>,
+  handle: (ctx: AuthContext, body: B) => Promise<Response>,
+): Route {
+  return {
+    method: 'DELETE',
     mutation: true,
     query: emptyQuery,
     params: null,
@@ -267,9 +289,9 @@ async function handleConfig(ctx: AuthContext): Promise<Response> {
     return limited;
   }
 
-  // M2: setupRequired comes from D1. Push stays absent until M8; never
-  // advertise a capability this build cannot serve. M7's GIF picker is
-  // client-direct, so its public key is intentionally exposed here.
+  // M2: setupRequired comes from D1. GIFs are client-direct; push is enabled
+  // only when both VAPID keys are present. Never advertise a capability this
+  // build cannot serve.
   const config: PublicConfig = {
     serverName: ctx.config.serverName,
     setupRequired: (await countAccounts(ctx.db)) === 0,
@@ -277,7 +299,10 @@ async function handleConfig(ctx: AuthContext): Promise<Response> {
     ...(ctx.config.gifEnabled && ctx.config.klipyApiKey !== null
       ? { gifProvider: GIF_PROVIDER, gifClientKey: ctx.config.klipyApiKey }
       : {}),
-    pushEnabled: false,
+    pushEnabled: ctx.config.pushEnabled,
+    ...(ctx.config.pushEnabled && ctx.config.vapidPublicKey !== null
+      ? { vapidPublicKey: ctx.config.vapidPublicKey }
+      : {}),
     selfPasswordChangeEnabled: ctx.config.allowSelfPasswordChange,
     keySuite: KEY_SUITE,
   };
@@ -325,6 +350,10 @@ const routeEntries: readonly RouteEntry[] = [
   entry('/api/keys/rotate', [postRoute(rotateKeysBody, postKeysRotate)]),
   entry('/api/sync', [getRoute(syncQuery, getSync)]),
   entry('/api/messages', [postRoute(sendMessageBody, postMessage)]),
+  entry('/api/push/subscribe', [
+    postRoute(pushSubscribeBody, postPushSubscribe),
+    deleteBodyRoute(pushUnsubscribeBody, deletePushSubscribe),
+  ]),
   entry('/api/media', [postRawRoute(mediaUploadQuery, postMedia)]),
   entry('/api/media/:id', [getParamsRoute(mediaIdParams, getMediaObject)]),
   entry('/api/channels', [
@@ -495,6 +524,7 @@ export async function handleRequest(
   config: AppConfig,
   db: D1Database,
   media: R2Bucket,
+  waitUntil: (promise: Promise<unknown>) => void,
 ): Promise<Response> {
   const url = new URL(request.url);
   const matched = findEntry(url.pathname);
@@ -549,6 +579,7 @@ export async function handleRequest(
     media,
     now: new Date(),
     ip: clientIp(request),
+    waitUntil,
   };
 
   if (route.rawBody) {

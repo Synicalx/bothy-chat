@@ -3,6 +3,7 @@ import { bytesToBase64, encodeBase32 } from '@bothy/shared/crypto';
 
 import {
   EndpointValidationError,
+  deletePushSubscribe,
   getKeys,
   getKeysPending,
   getMembers,
@@ -15,6 +16,7 @@ import {
   postLoginPassword,
   postLoginTotp,
   postLogout,
+  postPushSubscribe,
   postRegister,
   postReset,
   postResetValidate,
@@ -355,6 +357,53 @@ describe('sync endpoint', () => {
 
   it('rejects a zero limit before fetching', async () => {
     await expect(getSync(0, 0)).rejects.toBeInstanceOf(EndpointValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('push endpoints', () => {
+  const endpoint = 'https://push.example.test/subscription/abc';
+  const keys = { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) };
+
+  it('registers a browser subscription', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 201 }));
+
+    await expect(postPushSubscribe({ endpoint, keys })).resolves.toBeUndefined();
+
+    const { path, init } = lastCall();
+    expect(path).toBe('/api/push/subscribe');
+    expect(init.method).toBe('POST');
+    expect(bodyOf(init)).toEqual({ endpoint, keys });
+  });
+
+  it('removes a browser subscription with a DELETE body', async () => {
+    fetchMock.mockResolvedValue(noContent());
+
+    await expect(deletePushSubscribe({ endpoint })).resolves.toBeUndefined();
+
+    const { path, init } = lastCall();
+    expect(path).toBe('/api/push/subscribe');
+    expect(init.method).toBe('DELETE');
+    expect(bodyOf(init)).toEqual({ endpoint });
+  });
+
+  it('rejects a non-HTTPS endpoint before fetching', async () => {
+    await expect(
+      postPushSubscribe({
+        endpoint: 'http://push.example.test/subscription/abc',
+        keys,
+      }),
+    ).rejects.toBeInstanceOf(EndpointValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects unknown subscription fields before fetching', async () => {
+    await expect(
+      postPushSubscribe({
+        endpoint,
+        keys: { ...keys, extra: 'no' },
+      } as unknown as Parameters<typeof postPushSubscribe>[0]),
+    ).rejects.toBeInstanceOf(EndpointValidationError);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

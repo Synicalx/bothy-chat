@@ -21,6 +21,11 @@ const BASE = {
   TOTP_ENC_KEY: 'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlcyE=',
 } as const;
 
+/** Test-only P-256 key pair; not a real deployment secret. */
+const TEST_VAPID_PUBLIC_KEY =
+  'BHpz8JptRb3FsAYq92X0sxzkKGnCVi2K4rGlHgTCL49YdSTizBPehZg3WZre8KJlt5WrL1jO-KVD0oUDVZ0g678';
+const TEST_VAPID_PRIVATE_KEY = 'iF2pY3ScztnfwGswROfBLm3cZBbumIQ6BAYbq1V9cDw';
+
 function configErrorMessage(source: object): string {
   try {
     parseConfig(source);
@@ -59,8 +64,8 @@ describe('parseConfig', () => {
       INSTANCE_SLUG: 'example-instance',
       ALLOW_SELF_PASSWORD_CHANGE: 'true',
       KLIPY_API_KEY: 'klipy-client-key',
-      VAPID_PUBLIC_KEY: 'vapid-public',
-      VAPID_PRIVATE_KEY: 'vapid-private',
+      VAPID_PUBLIC_KEY: TEST_VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY: TEST_VAPID_PRIVATE_KEY,
     });
 
     expect(config.serverName).toBe('The Bothy');
@@ -69,8 +74,26 @@ describe('parseConfig', () => {
     expect(config.gifEnabled).toBe(true);
     expect(config.pushEnabled).toBe(true);
     expect(config.klipyApiKey).toBe('klipy-client-key');
-    expect(config.vapidPublicKey).toBe('vapid-public');
-    expect(config.vapidPrivateKey).toBe('vapid-private');
+    expect(config.vapidPublicKey).toBe(TEST_VAPID_PUBLIC_KEY);
+    expect(config.vapidPrivateKey).toBe(TEST_VAPID_PRIVATE_KEY);
+  });
+
+  it('rejects malformed VAPID keys without echoing them', () => {
+    const publicMessage = configErrorMessage({
+      ...BASE,
+      VAPID_PUBLIC_KEY: 'not-a-p256-public-key',
+      VAPID_PRIVATE_KEY: TEST_VAPID_PRIVATE_KEY,
+    });
+    expect(publicMessage).toContain('VAPID_PUBLIC_KEY');
+    expect(publicMessage).not.toContain('not-a-p256-public-key');
+
+    const privateMessage = configErrorMessage({
+      ...BASE,
+      VAPID_PUBLIC_KEY: TEST_VAPID_PUBLIC_KEY,
+      VAPID_PRIVATE_KEY: 'not-a-p256-private-key',
+    });
+    expect(privateMessage).toContain('VAPID_PRIVATE_KEY');
+    expect(privateMessage).not.toContain('not-a-p256-private-key');
   });
 
   it('parses booleans explicitly', () => {

@@ -23,6 +23,7 @@ describe('matchRoute', () => {
       params: {},
     });
     expect(matchRoute('/chat#fragment')).toEqual({ path: '/chat', params: {} });
+    expect(matchRoute('/settings')).toEqual({ path: '/settings', params: {} });
   });
 
   it('extracts and decodes the channel id', () => {

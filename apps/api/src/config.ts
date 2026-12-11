@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { base64UrlToBytes } from './crypto';
+
 /**
  * Runtime configuration for the M2 Worker.
  *
@@ -23,8 +25,9 @@ const KEY_MESSAGES: Readonly<Record<string, string>> = {
   INSTANCE_SLUG: 'INSTANCE_SLUG must be a non-empty string when set',
   ALLOW_SELF_PASSWORD_CHANGE: BOOLEAN_MESSAGE,
   KLIPY_API_KEY: 'KLIPY_API_KEY must be a non-empty string when set',
-  VAPID_PUBLIC_KEY: 'VAPID_PUBLIC_KEY must be a non-empty string when set',
-  VAPID_PRIVATE_KEY: 'VAPID_PRIVATE_KEY must be a non-empty string when set',
+  VAPID_PUBLIC_KEY: 'VAPID_PUBLIC_KEY must be base64url of a 65-byte P-256 public key when set',
+  VAPID_PRIVATE_KEY: 'VAPID_PRIVATE_KEY must be base64url of a 32-byte P-256 private key when set',
+  VAPID_SUBJECT: 'VAPID_SUBJECT must be a mailto: or https: URL when set',
 };
 
 export class ConfigError extends Error {
@@ -45,6 +48,7 @@ interface SecretBindings {
   readonly KLIPY_API_KEY?: string;
   readonly VAPID_PUBLIC_KEY?: string;
   readonly VAPID_PRIVATE_KEY?: string;
+  readonly VAPID_SUBJECT?: string;
 }
 
 export type RawEnv = Env & SecretBindings;
@@ -59,6 +63,7 @@ export interface AppConfig {
   readonly klipyApiKey: string | null;
   readonly vapidPublicKey: string | null;
   readonly vapidPrivateKey: string | null;
+  readonly vapidSubject: string;
   readonly gifEnabled: boolean;
   readonly pushEnabled: boolean;
 }
@@ -104,6 +109,29 @@ const booleanValue = z
   )
   .transform((value) => value === 'true');
 
+const vapidSubjectValue = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(
+    (value) => value.startsWith('mailto:') || value.startsWith('https://'),
+    { message: KEY_MESSAGES.VAPID_SUBJECT },
+  );
+
+function decodeBase64Url(value: string): Uint8Array | null {
+  return base64UrlToBytes(value.replace(/=+$/, ''));
+}
+
+function isValidVapidPublicKey(value: string): boolean {
+  const bytes = decodeBase64Url(value);
+  return bytes !== null && bytes.length === 65 && bytes[0] === 0x04;
+}
+
+function isValidVapidPrivateKey(value: string): boolean {
+  const bytes = decodeBase64Url(value);
+  return bytes !== null && bytes.length === 32;
+}
+
 const envSchema = z.object({
   SETUP_TOKEN: requiredString,
   TOTP_ENC_KEY: totpEncKey,
@@ -114,6 +142,7 @@ const envSchema = z.object({
   KLIPY_API_KEY: optionalString,
   VAPID_PUBLIC_KEY: optionalString,
   VAPID_PRIVATE_KEY: optionalString,
+  VAPID_SUBJECT: optionalString,
 });
 
 /**
@@ -170,6 +199,22 @@ export function parseConfig(source: object): AppConfig {
   const vapidPublicKey = data.VAPID_PUBLIC_KEY ?? null;
   const vapidPrivateKey = data.VAPID_PRIVATE_KEY ?? null;
 
+  if (vapidPublicKey !== null && !isValidVapidPublicKey(vapidPublicKey)) {
+    throw new ConfigError(KEY_MESSAGES.VAPID_PUBLIC_KEY ?? 'Invalid VAPID_PUBLIC_KEY');
+  }
+  if (vapidPrivateKey !== null && !isValidVapidPrivateKey(vapidPrivateKey)) {
+    throw new ConfigError(KEY_MESSAGES.VAPID_PRIVATE_KEY ?? 'Invalid VAPID_PRIVATE_KEY');
+  }
+  if (
+    data.VAPID_SUBJECT !== undefined &&
+    !vapidSubjectValue.safeParse(data.VAPID_SUBJECT).success
+  ) {
+    throw new ConfigError(KEY_MESSAGES.VAPID_SUBJECT ?? 'Invalid VAPID_SUBJECT');
+  }
+
+  const vapidSubject =
+    data.VAPID_SUBJECT ?? `mailto:admin@${new URL(data.ALLOWED_ORIGIN).hostname}`;
+
   return {
     serverName: data.SERVER_NAME ?? 'Chat',
     instanceSlug: data.INSTANCE_SLUG ?? 'bothy',
@@ -180,6 +225,7 @@ export function parseConfig(source: object): AppConfig {
     klipyApiKey,
     vapidPublicKey,
     vapidPrivateKey,
+    vapidSubject,
     gifEnabled: klipyApiKey !== null,
     pushEnabled: vapidPublicKey !== null && vapidPrivateKey !== null,
   };

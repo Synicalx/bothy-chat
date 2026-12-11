@@ -32,6 +32,7 @@ workers_dev = false
 #
 # Optional vars (uncomment and set to enable the capability):
 #   VAPID_PUBLIC_KEY = "REPLACE_WITH_VAPID_PUBLIC_KEY"
+#   VAPID_SUBJECT = "mailto:admin@chat.example.com"
 #
 # KLIPY_API_KEY is optional. Store it with `wrangler secret put KLIPY_API_KEY`
 # to keep it out of the repo, but treat it as public: `/api/config` returns it

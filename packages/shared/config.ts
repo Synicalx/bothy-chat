@@ -92,6 +92,16 @@ export const MAX_JSON_BODY_BYTES = 131_072;
 export const MAX_SEALS_PER_REQUEST = 64;
 export const PUSH_ENDPOINT_MAX_LENGTH = 2_048;
 export const PUSH_SUBSCRIPTIONS_MAX = 10;
+/**
+ * Free-plan Workers allow 50 subrequests per invocation. Leave headroom for the
+ * message's own D1 reads/writes and cap push fan-out below that ceiling.
+ */
+export const PUSH_FANOUT_MAX = 40;
+export const PUSH_SEND_TIMEOUT_MS = 5_000;
+/** The service worker abandons its optional server-name lookup after this. */
+export const PUSH_CONFIG_LOOKUP_TIMEOUT_MS = 2_000;
+/** VAPID JWT lifetime. Keep well under the 24 hour maximum. */
+export const VAPID_TOKEN_TTL_SECONDS = 12 * 60 * 60;
 
 /* -------------------------------------------------------------------------- */
 /* GIF provider                                                               */
