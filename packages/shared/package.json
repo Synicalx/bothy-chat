@@ -13,6 +13,14 @@
     "./config": {
       "types": "./config.ts",
       "default": "./config.ts"
+    },
+    "./crypto": {
+      "types": "./crypto/index.ts",
+      "default": "./crypto/index.ts"
+    },
+    "./envelope": {
+      "types": "./envelope.ts",
+      "default": "./envelope.ts"
     }
   },
   "types": "./index.ts",
@@ -24,5 +32,12 @@
   "devDependencies": {
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
+    "hash-wasm": "4.13.0",
+    "libsodium-wrappers": "0.8.4",
+    "zod": "4.6.7"
   }
 }

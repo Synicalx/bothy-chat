@@ -55,6 +55,15 @@ import {
   postSetupAccount,
   type AuthContext,
 } from './routes/auth';
+import {
+  getKeys,
+  getKeysPending,
+  grantKeysBody,
+  postKeys,
+  postKeysRotate,
+  rotateKeysBody,
+} from './routes/keys';
+import { getSync, syncQuery } from './routes/sync';
 import { jsonError, jsonResponse, rateLimited } from './http';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -244,6 +253,13 @@ const routeEntries: readonly RouteEntry[] = [
     postRoute(accountPasswordBody, postAccountPassword),
   ]),
   entry('/api/audit', [getRoute(auditQuery, getAudit)]),
+  entry('/api/keys', [
+    getRoute(emptyQuery, getKeys),
+    postRoute(grantKeysBody, postKeys),
+  ]),
+  entry('/api/keys/pending', [getRoute(emptyQuery, getKeysPending)]),
+  entry('/api/keys/rotate', [postRoute(rotateKeysBody, postKeysRotate)]),
+  entry('/api/sync', [getRoute(syncQuery, getSync)]),
 ];
 
 const staticRoutes = new Map<string, RouteEntry>();

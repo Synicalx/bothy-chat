@@ -4,21 +4,23 @@ Bothy is a private chat server for a small group. Many accounts, many channels, 
 
 Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, set a few environment values, and run their own independent server. The application code is the same for everyone; only configuration differs. See [DEPLOY.md](DEPLOY.md).
 
-## Status: M2 auth API
+## Status: M3 keys and onboarding
 
-The current implementation is the **M2 auth API** milestone. It is not a working chat server yet.
+The current implementation is the **M3 keys and onboarding** milestone. It is not a working chat server yet: there are no channels or messages in the UI.
 
-What exists at M2:
+What exists at M3:
 
 - A pnpm workspace with `apps/web` (Vite + React + TypeScript), `apps/api` (Cloudflare Worker), and `packages/shared`.
 - The full D1 schema in `migrations/0001_init.sql`, typed query helpers, root migration commands, and a resettable development seed.
 - Server auth: setup-token bootstrap, invite registration, salt lookup, password login, TOTP login, sessions, logout, and step-up TOTP.
 - Admin/invite/member API: invite create/validate/revoke, member list/role/removal, admin-issued password reset, optional self-service password change, and the admin audit log.
 - TOTP-at-rest XChaCha20-Poly1305 via `@noble/ciphers`, hashed 32-byte tokens, same-origin/mutation-header checks, strict body caps, zod validation, and per-route rate limits.
-- A development-only "Seeded preview" in the web app. It reads a generated local file through a Vite dev-server middleware. The file is not built into production.
+- Client crypto in `packages/shared/crypto`: Argon2id, HKDF-SHA256, XChaCha20-Poly1305 `0x01` blobs, hybrid X25519 + ML-KEM-768 bundles, X-Wing `0x02` seals with AAD binding, the published X-Wing test vector, and envelope validation.
+- Server key delivery in `/api/keys`, `/api/keys/pending`, `POST /api/keys`, and `POST /api/keys/rotate`, with multi-version grants, the rotation compare-and-swap, and `grantsPending` in `/api/sync`.
+- Browser onboarding: setup, join, login, unlock, waiting, and reset screens; a local IndexedDB key cache; automatic grant and rotation maintenance from any open client; and a minimal signed-in shell.
 - `wrangler.example.toml`, `.env.example`, this README, [DEPLOY.md](DEPLOY.md), [AGENTS.md](AGENTS.md), and CI.
 
-What does **not** exist yet: the web setup/join/login screens, end-to-end encryption and key bundles, key grants and rotation, the real channel and member UI, channels, messaging, media, GIF search, PWA install/service-worker support, push notifications, retention, and the setup/deploy helper scripts. The API auth surface exists, but there is no usable browser onboarding flow until M3. The seeded preview is read-only development data, not a channel UI. Do not assume any of the missing features work based on the design described below. They are later milestones.
+What does **not** exist yet: the channel list and channel UI, messaging and the outbox, media upload and rendering, GIF search, PWA install/service-worker support, push notifications, retention, exports, and the setup/deploy helper scripts. The signed-in shell says channels arrive in the next milestone. Do not assume any of the missing features work based on the design described below. They are later milestones.
 
 ## Requirements
 
@@ -35,9 +37,9 @@ Bothy uses a static frontend plus a small JSON API. There is no server-side rend
 ```text
 Browser (PWA)
   ├── static app shell from Cloudflare Pages
-  ├── local IndexedDB store (messages, channels, members, outbox)
-  └── client-side crypto (later milestone)
-             │ HTTPS, ciphertext only
+  ├── local IndexedDB store (key cache now; messages, channels, members, outbox later)
+  └── client-side crypto (Argon2id, HKDF, XChaCha20, X25519, ML-KEM-768, X-Wing)
+             │ HTTPS, ciphertext and opaque seals only
              ▼
 Cloudflare edge
   ├── Pages ............... static hashed assets, no dynamic HTML
@@ -50,7 +52,7 @@ Key architectural rules:
 
 - **Same origin.** Pages serves the app; the Worker serves `/api/*` on the same hostname. The Worker sends no CORS headers.
 - **Env-only instance configuration.** Server name, origin, and secrets come from environment variables and are read once at boot. There are no in-app instance settings and no source edits per deployment.
-- **The server never sees plaintext.** Message encryption and key handling happen in the browser. The Worker stores ciphertext and opaque blobs. Server-side crypto is limited to things such as TOTP-secret encryption and token hashing in later milestones.
+- **The server never sees plaintext.** Message encryption and key handling happen in the browser. The Worker stores ciphertext and opaque blobs. Server-side crypto is limited to TOTP-secret encryption at rest and token hashing.
 - **Free-tier sized.** The design targets roughly 15 to 25 daily active people on Cloudflare's free plan.
 
 ### Repository layout
@@ -60,11 +62,10 @@ Key architectural rules:
 ├── apps/
 │   ├── api/                 # Cloudflare Worker, entry at apps/api/src/index.ts
 │   └── web/                 # Vite React PWA, static build in apps/web/dist
-│       └── .seed-preview.json  # generated by pnpm seed, git-ignored, dev only
 ├── migrations/
 │   └── 0001_init.sql        # initial D1 schema, forward-only
 ├── packages/
-│   └── shared/              # shared types, envelope format, config constants
+│   └── shared/              # shared types, envelope, config constants, client crypto
 ├── scripts/
 │   └── seed.ts              # destructive development seed
 ├── .github/workflows/ci.yml # typecheck, test, build on push and PR
@@ -75,21 +76,21 @@ Key architectural rules:
 └── AGENTS.md
 ```
 
-`wrangler.toml`, `.env`, and `.dev.vars` are git-ignored. A fresh clone intentionally has none of them. `apps/web/.seed-preview.json` is generated and git-ignored too.
+`wrangler.toml`, `.env`, and `.dev.vars` are git-ignored. A fresh clone intentionally has none of them.
 
 ## Configuration
 
-All per-deployment values are environment variables. The required ones for M2 are:
+All per-deployment values are environment variables. The required ones are:
 
 | Name | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `SERVER_NAME` | No | `Chat` | Branding shown in the UI and returned by `/api/config` |
 | `INSTANCE_SLUG` | No | `bothy` | D1 database name and prefix for Cloudflare resource names; not user-visible |
-| `SETUP_TOKEN` | Yes | none | Gates first-run admin creation in a later milestone |
-| `TOTP_ENC_KEY` | Yes | none | Encrypts stored TOTP secrets in a later milestone; set once |
+| `SETUP_TOKEN` | Yes | none | Gates first-run admin creation until the first account exists |
+| `TOTP_ENC_KEY` | Yes | none | Encrypts stored TOTP secrets at rest; set once |
 | `ALLOWED_ORIGIN` | Yes | none | Exact app origin, for example `https://chat.example.com` |
 
-Optional values (`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALLOW_SELF_PASSWORD_CHANGE`) will enable optional capabilities in later milestones. When absent, those capabilities stay hidden; they are never broken buttons. None of the optional features are implemented in M2.
+Optional values (`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALLOW_SELF_PASSWORD_CHANGE`) enable optional capabilities in later milestones. When absent, those capabilities stay hidden; they are never broken buttons. None of the optional features are implemented yet.
 
 The API validates its environment at boot and refuses to serve with a clear error if a required value is missing. A half-configured Worker should not answer requests.
 
@@ -113,7 +114,7 @@ Run these from the repository root. Before `pnpm dev`, complete DEPLOY.md steps 
 
 ## Local database and seed
 
-M2 uses D1. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. For a new database:
+The current milestone uses D1 for auth, key delivery, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. For a new database:
 
 ```bash
 pnpm wrangler d1 create bothy
@@ -136,9 +137,7 @@ pnpm seed
 - settings for key version 1, rotation state `idle`, server creation time, and config version 1
 - one `server_keys` row for each account at key version 1
 
-All key-like values are random placeholders, not real crypto. The sealed keys are shape-valid `0x02` hybrid seal blobs (version `0x02`, suite `0x01`, 1194 bytes) so the rows have production framing, but they cannot be opened. Never use them for decryption tests or real data.
-
-After a successful seed, the script writes `apps/web/.seed-preview.json`. That file is git-ignored. `pnpm dev` serves it at `/seed-preview.json` through a Vite dev-server middleware, and the web app renders a read-only "Seeded preview" card next to the M2 status card. The file lives outside `public/`, so `pnpm build` cannot copy it into `apps/web/dist`, and the production app does not fetch or render the preview. This is a temporary development aid, not a production API and not a replacement for real auth or the channel UI.
+All key-like values are random placeholders, not real crypto. The sealed keys are shape-valid `0x02` hybrid seal blobs (version `0x02`, suite `0x01`, 1194 bytes) so the rows have production framing, but they cannot be opened. Never use them for decryption tests or real data, and do not expect the seeded accounts to log in. Real accounts are created through the setup, join, and reset screens.
 
 Remote migrations and seeding are explicit and destructive:
 

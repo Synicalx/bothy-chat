@@ -1,8 +1,21 @@
-export { API_ERROR_CODES } from './api';
+export { API_ERROR_CODES, ROTATION_STATES } from './api';
 export type {
   ApiError,
   ApiErrorCode,
   ApiErrorResponse,
+  GrantKeysRequest,
+  GrantSeal,
+  GrantSealsResponse,
   HealthResponse,
+  KeySeal,
+  KeysPendingResponse,
+  KeysResponse,
+  PendingMember,
   PublicConfig,
+  RotateKeysRequest,
+  RotateKeysResponse,
+  RotateSeal,
+  RotationState,
+  SyncMessage,
+  SyncResponse,
 } from './api';

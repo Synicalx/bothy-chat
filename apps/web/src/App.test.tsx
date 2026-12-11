@@ -1,30 +1,20 @@
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicConfig } from '@bothy/shared';
 import { KEY_SUITE } from '@bothy/shared/config';
 import { App } from './App';
 
-const validConfig: PublicConfig = {
-  serverName: 'Example Chat',
-  setupRequired: true,
-  gifEnabled: false,
-  pushEnabled: false,
-  selfPasswordChangeEnabled: false,
-  keySuite: KEY_SUITE,
-};
-
-const validPreview = {
-  generatedAt: '2026-12-11T00:00:00.000Z',
-  channels: [
-    { name: 'general', topic: 'General discussion', position: 1 },
-    { name: 'random', topic: 'Off-topic chatter', position: 2 },
-  ],
-  members: [
-    { username: 'alex', role: 'admin' },
-    { username: 'sam', role: 'member' },
-  ],
-};
+function configFor(setupRequired: boolean): PublicConfig {
+  return {
+    serverName: 'Example Chat',
+    setupRequired,
+    gifEnabled: false,
+    pushEnabled: false,
+    selfPasswordChangeEnabled: false,
+    keySuite: KEY_SUITE,
+  };
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -43,17 +33,40 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
-function configCallCount(): number {
-  return fetchMock.mock.calls.filter(
-    ([input]) => requestUrl(input) === '/api/config',
-  ).length;
+interface ServerOptions {
+  readonly setupRequired: boolean;
+  readonly signedIn?: boolean;
 }
 
-async function flushAsyncWork(): Promise<void> {
-  await act(async () => {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
-    });
+function mockServer(options: ServerOptions): void {
+  fetchMock.mockImplementation((input) => {
+    const url = requestUrl(input);
+
+    if (url === '/api/config') {
+      return Promise.resolve(jsonResponse(configFor(options.setupRequired)));
+    }
+    if (url === '/api/setup') {
+      return Promise.resolve(jsonResponse({ required: options.setupRequired }));
+    }
+    if (url === '/api/session') {
+      if (options.signedIn === true) {
+        return Promise.resolve(
+          jsonResponse({
+            account: {
+              id: 1,
+              username: 'alex',
+              role: 'admin',
+              avatarMediaId: null,
+            },
+          }),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ error: { code: 'unauthorized', message: 'unauthorized' } }, 401),
+      );
+    }
+
+    return Promise.reject(new Error(`unexpected request: ${url}`));
   });
 }
 
@@ -62,151 +75,101 @@ const fetchMock = vi.fn<typeof fetch>();
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
+  window.history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
 });
 
-describe('App', () => {
-  it('shows a neutral loading state before configuration is available', () => {
+describe('App routing guards', () => {
+  it('shows a neutral loading card while booting', () => {
     fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
 
     render(<App />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(/loading server configuration/i);
-    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    expect(screen.queryByText('Chat')).not.toBeInTheDocument();
-  });
-
-  it('renders the configured server name and the honest M1 status', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(validConfig));
-
-    render(<App />);
-
-    expect(
-      await screen.findByRole('heading', { name: 'Example Chat' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Bothy')).toBeInTheDocument();
-    expect(screen.getByText('M1 database')).toBeInTheDocument();
-    expect(screen.getByText(/API still serves only health and config/i)).toBeInTheDocument();
-  });
-
-  it('makes a same-origin request without custom Origin or CORS headers', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(validConfig));
-
-    render(<App />);
-
-    await screen.findByRole('heading', { name: 'Example Chat' });
-
-    const call = fetchMock.mock.calls[0];
-    expect(call?.[0]).toBe('/api/config');
-    expect(call?.[1]?.method).toBe('GET');
-    expect(call?.[1]?.credentials).toBe('same-origin');
-    expect(call?.[1]?.mode).toBeUndefined();
-
-    const headers = new Headers(call?.[1]?.headers);
-    expect(headers.get('accept')).toBe('application/json');
-    expect(headers.has('origin')).toBe(false);
-    expect(
-      [...headers.keys()].some((name) => name.startsWith('access-control-')),
-    ).toBe(false);
-  });
-
-  it('rejects a malformed configuration and shows the generic error state', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ serverName: 'Example Chat' }));
-
-    render(<App />);
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /unable to load configuration/i,
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /loading server configuration/i,
     );
-    expect(screen.queryByText('Example Chat')).not.toBeInTheDocument();
   });
 
-  it('shows a generic API error without leaking the API message, then retries', async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        jsonResponse(
-          { error: { code: 'internal', message: 'database secret detail' } },
-          500,
-        ),
-      )
-      .mockResolvedValueOnce(jsonResponse(validConfig));
+  it('sends a fresh instance to setup', async () => {
+    mockServer({ setupRequired: true });
 
     render(<App />);
 
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/unable to load configuration/i);
-    expect(alert).not.toHaveTextContent(/database secret detail/i);
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /try again/i }));
-
     expect(
-      await screen.findByRole('heading', { name: 'Example Chat' }),
+      await screen.findByRole('heading', { name: 'Create the first account' }),
     ).toBeInTheDocument();
-    expect(configCallCount()).toBe(2);
+    expect(window.location.pathname).toBe('/setup');
+    expect(screen.getByText('Example Chat')).toBeInTheDocument();
   });
 
-  it('shows the generic error state on a network failure, then retries', async () => {
-    fetchMock
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockResolvedValueOnce(jsonResponse(validConfig));
+  it('sends an existing instance with no session to login', async () => {
+    mockServer({ setupRequired: false });
 
     render(<App />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      /unable to load configuration/i,
-    );
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: /try again/i }));
-
     expect(
-      await screen.findByRole('heading', { name: 'Example Chat' }),
+      await screen.findByRole('heading', { name: 'Sign in' }),
     ).toBeInTheDocument();
-    expect(configCallCount()).toBe(2);
+    expect(window.location.pathname).toBe('/login');
   });
 
-  it('renders the development-only seeded preview when the dev preview file exists', async () => {
+  it('redirects a valid session away from /login to chat', async () => {
+    window.history.replaceState(null, '', '/login');
+    mockServer({ setupRequired: false, signedIn: true });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: "You're signed in" }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/chat');
+  });
+
+  it('redirects a signed-out visitor away from /chat to login', async () => {
+    window.history.replaceState(null, '', '/chat');
+    mockServer({ setupRequired: false });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('redirects an unknown path to the root guard', async () => {
+    window.history.replaceState(null, '', '/not-a-route');
+    mockServer({ setupRequired: false });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('shows a retry card when boot cannot reach the server', async () => {
+    let configCalls = 0;
     fetchMock.mockImplementation((input) => {
       const url = requestUrl(input);
 
       if (url === '/api/config') {
-        return Promise.resolve(jsonResponse(validConfig));
+        configCalls += 1;
+        if (configCalls === 1) {
+          return Promise.reject(new TypeError('Failed to fetch'));
+        }
+        return Promise.resolve(jsonResponse(configFor(true)));
       }
-      if (url === '/seed-preview.json') {
-        return Promise.resolve(jsonResponse(validPreview));
+      if (url === '/api/setup') {
+        return Promise.resolve(jsonResponse({ required: true }));
       }
-      return Promise.reject(new Error(`unexpected request: ${url}`));
-    });
-
-    render(<App />);
-
-    expect(
-      await screen.findByRole('heading', { name: 'Example Chat' }),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByRole('heading', { name: 'Seeded preview' }),
-    ).toBeInTheDocument();
-    expect(screen.getByText('#general')).toBeInTheDocument();
-    expect(screen.getByText('alex')).toBeInTheDocument();
-  });
-
-  it('keeps the status card and renders no preview when the dev preview is malformed', async () => {
-    fetchMock.mockImplementation((input) => {
-      const url = requestUrl(input);
-
-      if (url === '/api/config') {
-        return Promise.resolve(jsonResponse(validConfig));
-      }
-      if (url === '/seed-preview.json') {
+      if (url === '/api/session') {
         return Promise.resolve(
-          new Response('not json', {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          }),
+          jsonResponse(
+            { error: { code: 'unauthorized', message: 'unauthorized' } },
+            401,
+          ),
         );
       }
       return Promise.reject(new Error(`unexpected request: ${url}`));
@@ -214,13 +177,14 @@ describe('App', () => {
 
     render(<App />);
 
-    expect(
-      await screen.findByRole('heading', { name: 'Example Chat' }),
-    ).toBeInTheDocument();
-    await flushAsyncWork();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/unable to load the server/i);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /try again/i }));
 
     expect(
-      screen.queryByRole('heading', { name: 'Seeded preview' }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole('heading', { name: 'Create the first account' }),
+    ).toBeInTheDocument();
   });
 });

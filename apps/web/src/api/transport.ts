@@ -19,11 +19,30 @@ export class ApiClientError extends Error {
   }
 }
 
+export interface RequestOptions {
+  readonly signal?: AbortSignal;
+  /**
+   * Documented per-route headers only (for example `X-Setup-Token`). The
+   * transport's own headers always win, and Origin is never set.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
 const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.enum(API_ERROR_CODES),
   }),
 });
+
+async function readErrorCode(response: Response): Promise<ApiErrorCode | undefined> {
+  try {
+    const parsed = errorEnvelopeSchema.safeParse(await response.json());
+    return parsed.success ? parsed.data.error.code : undefined;
+  } catch {
+    // A malformed error envelope is still just a failed request.
+    return undefined;
+  }
+}
 
 /**
  * Same-origin JSON transport. It never sets Origin or CORS headers: the
@@ -44,18 +63,52 @@ export async function getJson(path: string, signal?: AbortSignal): Promise<unkno
   }
 
   if (!response.ok) {
-    let code: ApiErrorCode | undefined;
+    throw new ApiClientError('api', await readErrorCode(response));
+  }
 
-    try {
-      const parsed = errorEnvelopeSchema.safeParse(await response.json());
-      if (parsed.success) {
-        code = parsed.data.error.code;
-      }
-    } catch {
-      // A malformed error envelope is still just a failed request.
-    }
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiClientError('invalid_response');
+  }
+}
 
-    throw new ApiClientError('api', code);
+/**
+ * Same-origin JSON mutation. Sends the documented `X-Bothy: 1` CSRF header and
+ * the JSON content type; `credentials: 'same-origin'` lets the browser attach
+ * the session cookie. Origin is left to the browser and never set here.
+ */
+export async function postJson(
+  path: string,
+  body: unknown,
+  options: RequestOptions = {},
+): Promise<unknown> {
+  const payload = JSON.stringify(body);
+  let response: Response;
+
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers: {
+        ...options.headers,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Bothy': '1',
+      },
+      credentials: 'same-origin',
+      body: payload,
+      signal: options.signal,
+    });
+  } catch {
+    throw new ApiClientError('network');
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError('api', await readErrorCode(response));
+  }
+
+  if (response.status === 204) {
+    return undefined;
   }
 
   try {

@@ -1,8 +1,8 @@
-# Deploying Bothy (M2 auth API)
+# Deploying Bothy (M3 keys and onboarding)
 
-This is the fresh-clone deployment path for the **M2 auth API** milestone. It deploys the static web shell to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the initial schema, and optionally loads the development seed.
+This is the fresh-clone deployment path for the **M3 keys and onboarding** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the initial schema, and optionally loads the development seed.
 
-M2 is still not a usable chat server. The Worker now has the server auth and admin API, but there is no browser setup/join/login UI, key bundle, channel UI, or messaging yet. The seeded preview is a development-only aid and is not built into the static app. Later milestones add the rest. Do not expect a working chat server after following this guide.
+M3 is still not a working chat server. The Worker now has the auth, invite, reset, key-delivery, and sync API. The browser has real setup, join, login, unlock, waiting, and reset screens, a client key bundle, and automatic key grants and rotation. Channels and messaging do not exist yet; the signed-in shell says so. Later milestones add the rest.
 
 All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist yet; they are a later milestone. Do not invent or substitute undocumented scripts.
 
@@ -12,7 +12,7 @@ All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts de
 - pnpm, via Corepack (`corepack enable`) or a normal pnpm install.
 - A Cloudflare account. The free tier is enough.
 - A Cloudflare zone and a hostname for the instance. Examples use `chat.example.com`; replace it everywhere with your own.
-- A D1 database for M2. The free tier is enough.
+- A D1 database. The free tier is enough.
 - No global Wrangler install is required. Commands below use the Wrangler dependency through pnpm.
 
 ## 1. Clone and install
@@ -67,9 +67,9 @@ cp wrangler.example.toml wrangler.toml
 
 The Wrangler config lives at the repository root and points at `apps/api/src/index.ts` as the Worker entry. Do not move it into `apps/api`.
 
-### Bindings in M2
+### Bindings now
 
-M2 needs D1. The copied `wrangler.toml` has an active `[[d1_databases]]` block. Fill in:
+This milestone needs D1. The copied `wrangler.toml` has an active `[[d1_databases]]` block. Fill in:
 
 - `binding = "DB"` — the binding name the Worker code expects.
 - `database_name` — `bothy` by default, or your `INSTANCE_SLUG`.
@@ -84,7 +84,7 @@ pnpm wrangler d1 create bothy
 
 Copy the returned `database_id` into the ignored `wrangler.toml`. If `INSTANCE_SLUG` is not `bothy`, use that name and replace `bothy` in the root `db:migrate:*` scripts; the seed script reads `INSTANCE_SLUG` from the environment.
 
-The R2 `MEDIA` binding stays commented until the media milestone. Do not create a bucket for M2.
+The R2 `MEDIA` binding stays commented until the media milestone. Do not create a bucket yet.
 
 Resource IDs are instance-specific and must never be committed.
 
@@ -120,9 +120,7 @@ pnpm seed -- --remote --yes
 
 Never run the seed against an instance with real accounts or messages. Remote seeding refuses to run without `--yes`.
 
-All seeded key material is random placeholder data, not real crypto. The sealed keys are shape-valid `0x02` hybrid seal blobs but cannot be opened.
-
-After a successful seed, `apps/web/.seed-preview.json` is written. It is git-ignored. The Vite dev server serves it at `/seed-preview.json`, and the development web app renders a read-only "Seeded preview" card. The file is outside `public/`, so it is never copied into `apps/web/dist`, and the production app does not fetch or render it. Do not add it to `public/` or upload it to Pages.
+All seeded key material is random placeholder data, not real crypto. The sealed keys are shape-valid `0x02` hybrid seal blobs but cannot be opened, and the seeded accounts cannot log in. The seed exists to exercise the schema and query layer. Real accounts come from the setup and join screens.
 
 ## 4. Upload the required secrets
 
@@ -144,8 +142,8 @@ Wrangler asks for the value and stores it encrypted. The value is not passed as 
 
 Notes:
 
-- `SETUP_TOKEN` gates first-run admin creation in a later milestone. Keep it long and random.
-- `TOTP_ENC_KEY` encrypts stored TOTP secrets in a later milestone. **Set it once.** Changing it without a re-encryption migration makes existing TOTP secrets unreadable, so nobody can log in.
+- `SETUP_TOKEN` gates first-run admin creation. Keep it long and random. It is only useful until the first account exists.
+- `TOTP_ENC_KEY` encrypts stored TOTP secrets. **Set it once.** Changing it without a re-encryption migration makes existing TOTP secrets unreadable, so nobody can log in.
 - For local development, set the same names in the ignored `.dev.vars` instead.
 - Never put either secret in `[vars]` in `wrangler.toml`.
 
@@ -153,13 +151,13 @@ The API validates required environment values at boot and fails with a clear mes
 
 ### Optional capabilities
 
-`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them for M2. When those features are implemented:
+`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them yet. When those features are implemented:
 
 - Without `TENOR_API_KEY`, the GIF picker stays hidden.
 - Without both VAPID keys, push stays hidden.
 - Absence is a clean degradation, not an error.
 
-`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists in M2.
+`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists yet.
 
 ## 5. Typecheck, test, and build
 
@@ -170,16 +168,6 @@ pnpm build
 ```
 
 All three must pass before deploying. `pnpm build` builds the workspace, including the static web app in `apps/web/dist`.
-
-Confirm the development-only seed preview did not enter the production build:
-
-```bash
-test ! -e apps/web/dist/seed-preview.json
-test ! -e apps/web/dist/.seed-preview.json
-find apps/web/dist -name '*seed-preview.json' -print
-```
-
-The second command must print nothing. The preview is served only by the Vite dev server from `apps/web/.seed-preview.json`, outside `public/`.
 
 If a root command is unavailable in your checkout, use the package-scoped equivalents, for example:
 
@@ -284,15 +272,18 @@ curl -sSI https://chat.example.com/
 
 Expected: HTTP 200 and an HTML response from Pages.
 
-The development seed preview must not be available in production. Pages uses an SPA fallback, so an unknown path may return `index.html` with HTTP 200. Check that the response is not the seed JSON:
+### First run in the browser
 
-```bash
-curl -sS https://chat.example.com/seed-preview.json | grep -q '"generatedAt"' \
-  && echo "unexpected seed preview" \
-  || echo "ok: no seed preview"
-```
+1. Open `https://chat.example.com/`. With no account yet, the app routes to `/setup`.
+2. Enter the `SETUP_TOKEN`, choose a username, and set a password of at least 12 characters.
+3. Scan the authenticator QR code or enter the secret by hand, then enter the current 6 digit code.
+4. After the account is created, sign in with a **fresh** authenticator code. The setup code is already consumed.
+5. The first admin login creates server key version 1 and lands on the signed-in shell. Channels and messages are not built yet; the shell says so.
+6. If you reload in a new tab, the cached key is used. A cleared device shows the unlock screen and asks for the password only.
 
-Expected: `ok: no seed preview`. Also confirm `apps/web/dist` contains no `.seed-preview.json`, as shown in step 5. The production app does not request this path.
+A second member needs an invite. The invite API exists, but the admin invite UI arrives with the later admin screens. Until then, create an invite with `POST /api/invites` and a fresh `X-TOTP-Code` header, then open the returned `/join#<code>` link. The new member waits on the waiting screen until an open member with the key lets them in.
+
+Do not expect a channel list, composer, or message history in M3.
 
 ## Troubleshooting
 
@@ -306,7 +297,10 @@ Expected: `ok: no seed preview`. Also confirm `apps/web/dist` contains no `.seed
 | `pnpm db:migrate:local` says the D1 binding is missing | The `[[d1_databases]]` block is missing, commented, or still has placeholder IDs | Fill in the real `database_name` and `database_id`, rerun |
 | Migrations apply to the wrong database | `database_name` or `INSTANCE_SLUG` does not match the intended D1 database | Check `wrangler.toml` and the Wrangler prompt, then rerun against the correct name |
 | Seed refuses to run remotely | `--yes` was omitted | Use `pnpm seed -- --remote --yes` only on a database you can destroy |
-| The seeded preview card does not appear | The seed was not run, the dev server is not running, or `apps/web/.seed-preview.json` is missing | Run `pnpm seed`, check the file, and use `pnpm dev`; a production build intentionally has no preview |
+| Setup says "Setup already complete" | An account already exists | Use `/login`; bootstrap is single use |
+| Login says the code is wrong right after setup or join | The setup or join flow consumed that TOTP step | Wait for the next code and try again |
+| The waiting screen never clears | No open member with a server key is granting access | Ask an existing member to open the app |
+| The app asks to unlock after a reload | This device no longer holds the opened server key | Enter the password; TOTP is not needed while the session is valid |
 | `pnpm install --frozen-lockfile` fails in CI | `pnpm-lock.yaml` is missing or out of date | Run `pnpm install` locally and commit the lockfile |
 
 ## Secret handling
@@ -314,13 +308,12 @@ Expected: `ok: no seed preview`. Also confirm `apps/web/dist` contains no `.seed
 - Use interactive `wrangler secret put`; never pass a secret as a command-line argument or pipe it in a way that lands in shell history or CI logs.
 - Never commit `.env`, `.dev.vars`, `wrangler.toml`, resource IDs, or any secret.
 - Never print secret values in deployment output, screenshots, issues, or documentation.
-- CI in M2 has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
+- CI has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
 - If a secret leaks, treat the instance as compromised: rotate it, redeploy, and review access. `TOTP_ENC_KEY` is special; changing it requires a planned re-encryption migration.
 - The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
-- `apps/web/.seed-preview.json` contains only development seed names and topics. It is git-ignored and must not be deployed to Pages or copied into `public/`.
 
-## After M2
+## After M3
 
-M2 adds the server auth and admin API on top of the D1 schema: setup-token bootstrap, invite registration, password/TOTP login, sessions, invite/member administration, password reset, optional self-service password change, step-up TOTP, audit, and rate limits. There is still no browser onboarding or chat UI.
+M3 adds the client crypto module, hybrid account bundles, server key delivery, grants and rotation, and the real browser onboarding on top of the M2 auth and admin API: setup-token bootstrap, invite registration, password/TOTP login, sessions, invite/member administration, password reset, optional self-service password change, step-up TOTP, audit, and rate limits. The signed-in shell is intentionally minimal.
 
-Later milestones will add the client key bundle and setup/join/login screens (M3), channels and sync (M4), messaging (M5), media, GIFs, push, retention, and the optional setup/deploy scripts. Until then, the honest state is: static shell, a tested JSON auth API, a production D1 schema that is empty unless you seeded a throwaway instance, and a development-only preview.
+Later milestones add channels and the sync client (M4), messaging and the outbox (M5), media, GIFs, push, retention, and the optional setup/deploy scripts. Until then, the honest state is: a tested JSON API, a real encrypted onboarding flow, a production D1 schema that is empty unless you seeded a throwaway instance, and no channel UI.

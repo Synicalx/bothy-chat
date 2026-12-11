@@ -55,3 +55,107 @@ export interface PublicConfig {
   readonly selfPasswordChangeEnabled: boolean;
   readonly keySuite: KeySuite;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Keys                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The three server key lifecycle states. `pending` means a member was removed
+ * and sends are blocked until a client claims the next version; `granting`
+ * means a newer version exists but some active member still lacks a seal.
+ */
+export const ROTATION_STATES = ['idle', 'pending', 'granting'] as const;
+export type RotationState = (typeof ROTATION_STATES)[number];
+
+/** One server key version sealed to the calling account. */
+export interface KeySeal {
+  readonly keyVersion: number;
+  readonly sealedKey: string;
+}
+
+/** GET /api/keys */
+export interface KeysResponse {
+  readonly keyVersion: number;
+  readonly rotationState: RotationState;
+  readonly keySuite: KeySuite;
+  readonly encPrivateKey: string;
+  /** Empty for a new member until an open member grants the versions it holds. */
+  readonly seals: readonly KeySeal[];
+}
+
+/** One active member and the versions it has not been granted yet. */
+export interface PendingMember {
+  readonly id: number;
+  readonly publicKey: string;
+  readonly keySuite: KeySuite;
+  readonly missingVersions: readonly number[];
+}
+
+/** GET /api/keys/pending */
+export interface KeysPendingResponse {
+  readonly keyVersion: number;
+  readonly members: readonly PendingMember[];
+}
+
+/** One seal in a POST /api/keys grant batch. */
+export interface GrantSeal {
+  readonly accountId: number;
+  readonly keyVersion: number;
+  readonly sealedKey: string;
+}
+
+/** POST /api/keys request body. */
+export interface GrantKeysRequest {
+  readonly seals: readonly GrantSeal[];
+}
+
+/** POST /api/keys */
+export interface GrantSealsResponse {
+  readonly written: number;
+  readonly skipped: number;
+}
+
+/** One seal in a POST /api/keys/rotate batch. Key version is implied. */
+export interface RotateSeal {
+  readonly accountId: number;
+  readonly sealedKey: string;
+}
+
+/** POST /api/keys/rotate request body. */
+export interface RotateKeysRequest {
+  readonly fromVersion: number;
+  readonly toVersion: number;
+  readonly seals: readonly RotateSeal[];
+}
+
+/** POST /api/keys/rotate */
+export interface RotateKeysResponse {
+  readonly keyVersion: number;
+  readonly rotationState: RotationState;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sync                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/** One message row returned by GET /api/sync. */
+export interface SyncMessage {
+  readonly seq: number;
+  readonly id: string;
+  readonly channelId: number;
+  readonly senderId: number;
+  readonly keyVersion: number;
+  readonly ciphertext: string;
+  readonly createdAt: string;
+}
+
+/** GET /api/sync */
+export interface SyncResponse {
+  readonly messages: readonly SyncMessage[];
+  readonly hasMore: boolean;
+  readonly configVersion: number;
+  readonly keyVersion: number;
+  readonly rotationState: RotationState;
+  readonly grantsPending: boolean;
+}

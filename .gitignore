@@ -14,9 +14,6 @@ build/
 .cache/
 .turbo/
 
-# Generated development-only seed preview (served by Vite dev, never built)
-apps/web/.seed-preview.json
-
 # Local environment and secrets
 .env
 .env.*

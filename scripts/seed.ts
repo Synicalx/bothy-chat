@@ -16,9 +16,7 @@
  * and must never be used for a decryption test. The public bundle, wrapped
  * private bundle, TOTP blob, salt, and auth hash are random placeholders too.
  *
- * This script never prints generated key material or secrets. It writes the
- * development-only preview to apps/web/.seed-preview.json, which is git-ignored
- * and served only by the Vite dev server. It is never copied into the build.
+ * This script never prints generated key material or secrets.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -256,23 +254,6 @@ function buildSeedSql(databaseName: string, target: SeedTarget): string {
   ].join('\n');
 }
 
-function writePreview(repoRoot: string): string {
-  const previewPath = path.join(repoRoot, 'apps', 'web', '.seed-preview.json');
-  const preview = {
-    generatedAt: new Date().toISOString(),
-    channels: CHANNELS.map(({ name, topic, position }) => ({
-      name,
-      topic,
-      position,
-    })),
-    members: ACCOUNTS.map(({ username, role }) => ({ username, role })),
-  };
-
-  mkdirSync(path.dirname(previewPath), { recursive: true });
-  writeFileSync(previewPath, `${JSON.stringify(preview, null, 2)}\n`);
-  return previewPath;
-}
-
 function main(): void {
   const options = parseArgs(process.argv.slice(2));
 
@@ -356,26 +337,12 @@ function main(): void {
     );
   }
 
-  let previewPath: string;
-  try {
-    previewPath = writePreview(repoRoot);
-  } catch (error) {
-    fail(
-      `database seeded, but the development preview could not be written: ${
-        error instanceof Error ? error.message : 'unknown error'
-      }`,
-    );
-  }
-
   console.log(`Seeded ${options.target} D1 database "${databaseName}".`);
   console.log(
     `  accounts: ${ACCOUNTS.length} (1 admin, ${ACCOUNTS.length - 1} members)`,
   );
   console.log(`  channels: ${CHANNELS.length}`);
   console.log(`  server_keys: ${ACCOUNTS.length} (key version ${KEY_VERSION})`);
-  console.log(
-    `Development preview: ${path.relative(repoRoot, previewPath)} (git-ignored, dev server only)`,
-  );
   console.log('All key material is random placeholder data, not real crypto.');
 }
 

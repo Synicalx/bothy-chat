@@ -1,4 +1,8 @@
 import type { KeySuite } from '@bothy/shared/config';
+import { ROTATION_STATES, type RotationState } from '@bothy/shared';
+
+export { ROTATION_STATES };
+export type { RotationState };
 
 /**
  * Row shapes and narrow input types for the M1 D1 query layer.
@@ -14,9 +18,6 @@ export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 
 export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
-
-export const ROTATION_STATES = ['idle', 'pending', 'granting'] as const;
-export type RotationState = (typeof ROTATION_STATES)[number];
 
 export const MEDIA_KINDS = ['image', 'thumb', 'video', 'avatar', 'gif'] as const;
 export type MediaKind = (typeof MEDIA_KINDS)[number];
@@ -182,6 +183,38 @@ export interface RotateServerKeyVersionInput {
   readonly expectedVersion: number;
   readonly nextVersion: number;
   readonly rotationState: RotationState;
+}
+
+/** An active member with the public key a granter needs to seal to. */
+export interface ActiveKeyMember {
+  readonly id: number;
+  readonly publicKey: string;
+  readonly keySuite: KeySuite;
+}
+
+/** A seal row reduced to its account and version, used to compute grants. */
+export interface ActiveAccountSealVersion {
+  readonly accountId: number;
+  readonly keyVersion: number;
+}
+
+/** Minimal account row used to validate seal targets. */
+export interface AccountKeyTarget {
+  readonly id: number;
+  readonly keySuite: KeySuite;
+  readonly status: AccountStatus;
+}
+
+/** Result of one grant batch: written plus skipped equals the seal count. */
+export interface GrantServerKeysResult {
+  readonly written: number;
+  readonly skipped: number;
+}
+
+export interface RotateServerKeysBatchInput {
+  readonly fromVersion: number;
+  readonly toVersion: number;
+  readonly seals: readonly CreateServerKeyInput[];
 }
 
 /* -------------------------------------------------------------------------- */

@@ -1,0 +1,363 @@
+import type {
+  GrantSealsResponse,
+  KeysPendingResponse,
+  KeysResponse,
+  RotateKeysResponse,
+  SyncResponse,
+} from '@bothy/shared';
+import { ROTATION_STATES } from '@bothy/shared';
+import {
+  KEY_SUITE,
+  MAX_SEALS_PER_REQUEST,
+  PAGE_SIZE,
+  TOTP_DIGITS,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+} from '@bothy/shared/config';
+import {
+  HYBRID_PUBLIC_KEY_BYTES,
+  SEAL_BYTES,
+  SEAL_SUITE_XWING_V1,
+  SEAL_VERSION,
+  WRAPPED_PRIVATE_KEY_BYTES,
+  base64ToBytes,
+  decodeBase32,
+} from '@bothy/shared/crypto';
+import { z } from 'zod';
+
+/**
+ * Request and response schemas for the auth and key routes the M3 client uses.
+ *
+ * Request schemas validate every byte length before a fetch happens, matching
+ * the Worker's own zod rules. Response schemas are strict: an unknown field is
+ * drift and becomes `invalid_response` rather than silently ignored.
+ */
+
+export const SALT_BYTES = 16;
+export const AUTH_KEY_BYTES = 32;
+
+export type AccountRole = 'admin' | 'member';
+export type MemberStatus = 'active' | 'disabled';
+
+/** The fields every setup, register, and reset submission carries. */
+export interface AccountMaterial {
+  readonly salt: string;
+  readonly authKey: string;
+  readonly publicKey: string;
+  readonly encPrivateKey: string;
+  readonly totpSecret: string;
+  readonly totpCode: string;
+}
+
+/**
+ * Setup and register responses omit the avatar. Session and login responses
+ * include it, so the field is optional rather than required here.
+ */
+export interface PublicAccount {
+  readonly id: number;
+  readonly username: string;
+  readonly role: AccountRole;
+  readonly avatarMediaId?: string | null;
+}
+
+export interface MemberSummary {
+  readonly id: number;
+  readonly username: string;
+  readonly role: AccountRole;
+  readonly avatarMediaId: string | null;
+  readonly status: MemberStatus;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Shared primitives                                                          */
+/* -------------------------------------------------------------------------- */
+
+const SAFE_MAX = Number.MAX_SAFE_INTEGER;
+
+const safePositive = z.number().int().min(1).max(SAFE_MAX);
+const safeNonNegative = z.number().int().min(0).max(SAFE_MAX);
+
+const accountRoleSchema = z.enum(['admin', 'member']);
+const memberStatusSchema = z.enum(['active', 'disabled']);
+const rotationStateSchema = z.enum(ROTATION_STATES);
+const keySuiteSchema = z.literal(KEY_SUITE);
+
+function isBase64Bytes(value: string, length: number): boolean {
+  const bytes = base64ToBytes(value);
+  return bytes !== null && bytes.length === length;
+}
+
+function isVersionedBlob(value: string, length: number, version: number): boolean {
+  const bytes = base64ToBytes(value);
+  return bytes !== null && bytes.length === length && bytes[0] === version;
+}
+
+function isSealBlob(value: string): boolean {
+  const bytes = base64ToBytes(value);
+  return (
+    bytes !== null &&
+    bytes.length === SEAL_BYTES &&
+    bytes[0] === SEAL_VERSION &&
+    bytes[1] === SEAL_SUITE_XWING_V1
+  );
+}
+
+export const usernameInput = z
+  .string()
+  .regex(
+    new RegExp(`^[a-z0-9_-]{${USERNAME_MIN_LENGTH},${USERNAME_MAX_LENGTH}}$`),
+    { message: 'Username must be lowercase letters, digits, underscore, or dash' },
+  );
+
+export const inviteCodeInput = z.string().min(1).max(256);
+export const setupTokenInput = z.string().min(1).max(256);
+export const resetTokenInput = z.string().min(1).max(256);
+
+export const saltInput = z
+  .string()
+  .refine((value) => isBase64Bytes(value, SALT_BYTES), {
+    message: 'salt must be 16 base64 bytes',
+  });
+
+export const authKeyInput = z
+  .string()
+  .refine((value) => isBase64Bytes(value, AUTH_KEY_BYTES), {
+    message: 'authKey must be 32 base64 bytes',
+  });
+
+export const publicKeyInput = z
+  .string()
+  .refine((value) => isBase64Bytes(value, HYBRID_PUBLIC_KEY_BYTES), {
+    message: 'publicKey must be a 1216 byte xwing-v1 bundle',
+  });
+
+export const encPrivateKeyInput = z
+  .string()
+  .refine(
+    (value) => isVersionedBlob(value, WRAPPED_PRIVATE_KEY_BYTES, 0x01),
+    { message: 'encPrivateKey must be a 2473 byte 0x01 blob' },
+  );
+
+export const totpSecretInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(128)
+  .refine((value) => {
+    const decoded = decodeBase32(value);
+    return decoded !== null && decoded.length > 0;
+  }, { message: 'totpSecret must be base32' });
+
+export const totpCodeInput = z
+  .string()
+  .regex(new RegExp(`^\\d{${TOTP_DIGITS}}$`), {
+    message: `totpCode must be ${TOTP_DIGITS} digits`,
+  });
+
+const accountMaterialShape = {
+  salt: saltInput,
+  authKey: authKeyInput,
+  publicKey: publicKeyInput,
+  encPrivateKey: encPrivateKeyInput,
+  totpSecret: totpSecretInput,
+  totpCode: totpCodeInput,
+} as const;
+
+/* -------------------------------------------------------------------------- */
+/* Request schemas                                                            */
+/* -------------------------------------------------------------------------- */
+
+export const setupAccountInput = z.strictObject({
+  username: usernameInput,
+  ...accountMaterialShape,
+});
+
+export const registerInput = z.strictObject({
+  inviteCode: inviteCodeInput,
+  username: usernameInput,
+  ...accountMaterialShape,
+});
+
+export const resetInput = z.strictObject({
+  token: resetTokenInput,
+  ...accountMaterialShape,
+});
+
+export const inviteValidateInput = z.strictObject({
+  code: inviteCodeInput,
+});
+
+export const resetValidateInput = z.strictObject({
+  token: resetTokenInput,
+});
+
+export const loginPasswordInput = z.strictObject({
+  username: usernameInput,
+  authKey: authKeyInput,
+});
+
+export const loginTotpInput = z.strictObject({
+  pendingToken: z.string().min(1).max(256),
+  code: totpCodeInput,
+});
+
+const sealedKeyInput = z
+  .string()
+  .refine(isSealBlob, { message: 'sealedKey must be a 1194 byte 0x02 xwing-v1 seal' });
+
+export const grantKeysInput = z.strictObject({
+  seals: z
+    .array(
+      z.strictObject({
+        accountId: safePositive,
+        keyVersion: safePositive,
+        sealedKey: sealedKeyInput,
+      }),
+    )
+    .min(1)
+    .max(MAX_SEALS_PER_REQUEST),
+});
+
+export const rotateKeysInput = z
+  .strictObject({
+    fromVersion: safeNonNegative,
+    toVersion: safePositive,
+    seals: z
+      .array(
+        z.strictObject({
+          accountId: safePositive,
+          sealedKey: sealedKeyInput,
+        }),
+      )
+      .min(1)
+      .max(MAX_SEALS_PER_REQUEST),
+  })
+  .refine((value) => value.toVersion === value.fromVersion + 1, {
+    message: 'toVersion must be fromVersion + 1',
+  });
+
+export const syncSinceInput = safeNonNegative;
+export const syncLimitInput = safePositive.max(PAGE_SIZE);
+
+/* -------------------------------------------------------------------------- */
+/* Response schemas                                                           */
+/* -------------------------------------------------------------------------- */
+
+export const setupStatusResponse = z.strictObject({
+  required: z.boolean(),
+}) satisfies z.ZodType<{ readonly required: boolean }>;
+
+export const saltResponse = z.strictObject({
+  salt: z.string().min(1),
+}) satisfies z.ZodType<{ readonly salt: string }>;
+
+const accountFields = {
+  id: safePositive,
+  username: z.string().min(1),
+  role: accountRoleSchema,
+} as const;
+
+export const setupAccountResponse = z.strictObject(
+  accountFields,
+) satisfies z.ZodType<PublicAccount>;
+
+export const publicAccountResponse = z.strictObject({
+  ...accountFields,
+  avatarMediaId: z.string().min(1).nullable(),
+}) satisfies z.ZodType<PublicAccount>;
+
+export const sessionResponse = z.strictObject({
+  account: publicAccountResponse,
+}) satisfies z.ZodType<{ readonly account: PublicAccount }>;
+
+export const loginTotpResponse = z.strictObject({
+  // `/api/login/totp` returns only id/username/role, unlike `/api/session`,
+  // which also includes avatarMediaId. Do not require the avatar here.
+  account: setupAccountResponse,
+}) satisfies z.ZodType<{ readonly account: PublicAccount }>;
+
+export const loginPasswordResponse = z.strictObject({
+  pendingToken: z.string().min(1),
+  totpRequired: z.literal(true),
+}) satisfies z.ZodType<{ readonly pendingToken: string; readonly totpRequired: true }>;
+
+export const inviteValidateResponse = z.strictObject({
+  valid: z.literal(true),
+  expiresAt: z.string().min(1),
+}) satisfies z.ZodType<{ readonly valid: true; readonly expiresAt: string }>;
+
+export const resetValidateResponse = z.strictObject({
+  valid: z.literal(true),
+  username: z.string().min(1),
+  expiresAt: z.string().min(1),
+}) satisfies z.ZodType<{
+  readonly valid: true;
+  readonly username: string;
+  readonly expiresAt: string;
+}>;
+
+const memberSummaryResponse = z.strictObject({
+  id: safePositive,
+  username: z.string().min(1),
+  role: accountRoleSchema,
+  avatarMediaId: z.string().min(1).nullable(),
+  status: memberStatusSchema,
+});
+
+export const membersResponse = z.strictObject({
+  members: z.array(memberSummaryResponse),
+}) satisfies z.ZodType<{ readonly members: readonly MemberSummary[] }>;
+
+export const keysResponse = z.strictObject({
+  keyVersion: safeNonNegative,
+  rotationState: rotationStateSchema,
+  keySuite: keySuiteSchema,
+  encPrivateKey: z.string().min(1),
+  seals: z.array(
+    z.strictObject({
+      keyVersion: safePositive,
+      sealedKey: z.string().min(1),
+    }),
+  ),
+}) satisfies z.ZodType<KeysResponse>;
+
+export const keysPendingResponse = z.strictObject({
+  keyVersion: safeNonNegative,
+  members: z.array(
+    z.strictObject({
+      id: safePositive,
+      publicKey: publicKeyInput,
+      keySuite: keySuiteSchema,
+      missingVersions: z.array(safePositive),
+    }),
+  ),
+}) satisfies z.ZodType<KeysPendingResponse>;
+
+export const grantSealsResponse = z.strictObject({
+  written: safeNonNegative,
+  skipped: safeNonNegative,
+}) satisfies z.ZodType<GrantSealsResponse>;
+
+export const rotateKeysResponse = z.strictObject({
+  keyVersion: safePositive,
+  rotationState: rotationStateSchema,
+}) satisfies z.ZodType<RotateKeysResponse>;
+
+export const syncMessageResponse = z.strictObject({
+  seq: safePositive,
+  id: z.string().min(1),
+  channelId: safePositive,
+  senderId: safePositive,
+  keyVersion: safePositive,
+  ciphertext: z.string().min(1),
+  createdAt: z.string().min(1),
+});
+
+export const syncResponse = z.strictObject({
+  messages: z.array(syncMessageResponse),
+  hasMore: z.boolean(),
+  configVersion: safeNonNegative,
+  keyVersion: safeNonNegative,
+  rotationState: rotationStateSchema,
+  grantsPending: z.boolean(),
+}) satisfies z.ZodType<SyncResponse>;

@@ -1,96 +1,124 @@
-import { useEffect, useState } from 'react';
-import type { PublicConfig } from '@bothy/shared';
-import { fetchPublicConfig } from './api/config';
-import { SeedPreview } from './seed-preview/SeedPreview';
+import { useEffect } from 'react';
 
-type LoadState =
-  | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly config: PublicConfig }
-  | { readonly status: 'error' };
+import { ChatScreen } from './screens/ChatScreen';
+import { JoinScreen } from './screens/JoinScreen';
+import { LoginScreen } from './screens/LoginScreen';
+import { ResetScreen } from './screens/ResetScreen';
+import { SetupScreen } from './screens/SetupScreen';
+import { UnlockScreen } from './screens/UnlockScreen';
+import { WaitingScreen } from './screens/WaitingScreen';
+import { isKnownRoute, navigate, useRoute, type Route } from './router';
+import { AppProvider, useApp, type SessionState } from './state/app';
 
-function LoadingState() {
+type Screen = 'setup' | 'join' | 'reset' | 'login' | 'unlock' | 'waiting' | 'chat';
+
+interface Decision {
+  readonly screen: Screen | null;
+  readonly to: string | null;
+  readonly replace: boolean;
+}
+
+function redirect(to: string): Decision {
+  return { screen: null, to, replace: true };
+}
+
+function show(screen: Screen): Decision {
+  return { screen, to: null, replace: false };
+}
+
+function decide(
+  route: Route,
+  session: SessionState | null,
+  setupRequired: boolean,
+): Decision {
+  if (!isKnownRoute(route.path)) {
+    return redirect('/');
+  }
+
+  if (session !== null) {
+    switch (route.path) {
+      case '/login':
+      case '/setup':
+      case '/join':
+      case '/reset':
+      case '/':
+      case '/channels/:id':
+        return redirect('/chat');
+      case '/unlock':
+        return show('unlock');
+      case '/waiting':
+        return show('waiting');
+      case '/chat':
+        return show('chat');
+    }
+  } else {
+    switch (route.path) {
+      case '/setup':
+        return show('setup');
+      case '/join':
+        return show('join');
+      case '/reset':
+        return show('reset');
+      case '/login':
+        return show('login');
+      case '/':
+        return redirect(setupRequired ? '/setup' : '/login');
+      case '/unlock':
+      case '/waiting':
+      case '/chat':
+      case '/channels/:id':
+        return redirect('/login');
+    }
+  }
+
+  return redirect('/');
+}
+
+function Redirecting() {
   return (
-    <section className="card" role="status" aria-live="polite">
-      <p className="loading-text">Loading server configuration…</p>
+    <section className="card boot-card" role="status" aria-live="polite">
+      <p className="loading-text">Redirecting…</p>
     </section>
   );
 }
 
-function ReadyState({ config }: { readonly config: PublicConfig }) {
-  return (
-    <section className="card" aria-labelledby="server-name">
-      <p className="product">Bothy</p>
-      <h1 id="server-name">{config.serverName}</h1>
-      <p className="badge">M1 database</p>
-      <p className="lead">
-        The {config.serverName} instance is running the Bothy M1 database
-        milestone. The API still serves only health and config.
-      </p>
-      <p className="note">
-        Accounts, channels, messaging, and encryption arrive in later milestones.
-      </p>
-    </section>
-  );
-}
+function AppRoutes() {
+  const { session, setupRequired } = useApp();
+  const route = useRoute();
+  const decision = decide(route, session, setupRequired);
 
-function ErrorState({ onRetry }: { readonly onRetry: () => void }) {
-  return (
-    <section className="card" role="alert">
-      <h1>Unable to load configuration</h1>
-      <p className="lead">
-        The server did not return a usable configuration. Check your connection
-        and try again.
-      </p>
-      <button type="button" onClick={onRetry}>
-        Try again
-      </button>
-    </section>
-  );
+  useEffect(() => {
+    if (decision.to !== null) {
+      navigate(decision.to, { replace: decision.replace });
+    }
+  }, [decision.replace, decision.to]);
+
+  switch (decision.screen) {
+    case 'setup':
+      return <SetupScreen />;
+    case 'join':
+      return <JoinScreen />;
+    case 'reset':
+      return <ResetScreen />;
+    case 'login':
+      return <LoginScreen />;
+    case 'unlock':
+      return <UnlockScreen />;
+    case 'waiting':
+      return <WaitingScreen />;
+    case 'chat':
+      return <ChatScreen />;
+    default:
+      return <Redirecting />;
+  }
 }
 
 export function App() {
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-
-    setState({ status: 'loading' });
-
-    fetchPublicConfig(controller.signal)
-      .then((config) => {
-        if (active) {
-          setState({ status: 'ready', config });
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setState({ status: 'error' });
-        }
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [attempt]);
-
-  function retry() {
-    setState({ status: 'loading' });
-    setAttempt((current) => current + 1);
-  }
-
   return (
     <main className="shell">
-      {state.status === 'loading' && <LoadingState />}
-      {state.status === 'ready' && (
-        <>
-          <ReadyState config={state.config} />
-          {import.meta.env.DEV && <SeedPreview />}
-        </>
-      )}
-      {state.status === 'error' && <ErrorState onRetry={retry} />}
+      <AppProvider>
+        <AppRoutes />
+      </AppProvider>
     </main>
   );
 }

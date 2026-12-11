@@ -1,0 +1,223 @@
+import type {
+  GrantSeal,
+  GrantSealsResponse,
+  KeysPendingResponse,
+  KeysResponse,
+  RotateKeysResponse,
+  RotateSeal,
+  SyncResponse,
+} from '@bothy/shared';
+import { ApiClientError, getJson, postJson } from './transport';
+import type { RequestOptions } from './transport';
+import {
+  grantKeysInput,
+  grantSealsResponse,
+  inviteValidateInput,
+  inviteValidateResponse,
+  keysPendingResponse,
+  keysResponse,
+  loginPasswordInput,
+  loginPasswordResponse,
+  loginTotpInput,
+  loginTotpResponse,
+  membersResponse,
+  registerInput,
+  resetInput,
+  resetValidateInput,
+  resetValidateResponse,
+  rotateKeysInput,
+  rotateKeysResponse,
+  saltResponse,
+  sessionResponse,
+  setupAccountInput,
+  setupAccountResponse,
+  setupStatusResponse,
+  setupTokenInput,
+  syncLimitInput,
+  syncResponse,
+  syncSinceInput,
+  usernameInput,
+} from './schemas';
+import type {
+  AccountMaterial,
+  MemberSummary,
+  PublicAccount,
+} from './schemas';
+
+export type { AccountMaterial, MemberSummary, PublicAccount } from './schemas';
+
+/**
+ * Invalid caller-supplied input. Thrown before any fetch, so a malformed salt
+ * or key bundle never reaches the network. The message never echoes a value.
+ */
+export class EndpointValidationError extends Error {
+  constructor() {
+    super('Invalid request input');
+    this.name = 'EndpointValidationError';
+  }
+}
+
+/** Structural view of a zod schema, so helpers do not depend on zod internals. */
+interface Schema<T> {
+  safeParse(value: unknown): { readonly success: true; readonly data: T } | { readonly success: false };
+}
+
+function parseInput<T>(schema: Schema<T>, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) {
+    throw new EndpointValidationError();
+  }
+  return parsed.data;
+}
+
+function parseResponse<T>(schema: Schema<T>, payload: unknown): T {
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    throw new ApiClientError('invalid_response');
+  }
+  return parsed.data;
+}
+
+async function getParsed<T>(path: string, schema: Schema<T>): Promise<T> {
+  return parseResponse(schema, await getJson(path));
+}
+
+async function postParsed<T>(
+  path: string,
+  body: unknown,
+  schema: Schema<T>,
+  options?: RequestOptions,
+): Promise<T> {
+  return parseResponse(schema, await postJson(path, body, options));
+}
+
+/* -------------------------------------------------------------------------- */
+/* Setup, join, login                                                         */
+/* -------------------------------------------------------------------------- */
+
+export async function getSetupStatus(): Promise<{ required: boolean }> {
+  return getParsed('/api/setup', setupStatusResponse);
+}
+
+export async function getSalt(username: string): Promise<{ salt: string }> {
+  const valid = parseInput(usernameInput, username);
+  return getParsed(
+    `/api/accounts/salt?username=${encodeURIComponent(valid)}`,
+    saltResponse,
+  );
+}
+
+export async function postSetupAccount(
+  input: AccountMaterial & { username: string },
+  setupToken: string,
+): Promise<PublicAccount> {
+  const body = parseInput(setupAccountInput, input);
+  const token = parseInput(setupTokenInput, setupToken);
+  return postParsed('/api/setup/account', body, setupAccountResponse, {
+    headers: { 'X-Setup-Token': token },
+  });
+}
+
+export async function postRegister(
+  input: AccountMaterial & { username: string; inviteCode: string },
+): Promise<PublicAccount> {
+  const body = parseInput(registerInput, input);
+  return postParsed('/api/register', body, setupAccountResponse);
+}
+
+export async function postInviteValidate(
+  code: string,
+): Promise<{ valid: true; expiresAt: string }> {
+  const body = parseInput(inviteValidateInput, { code });
+  return postParsed('/api/invites/validate', body, inviteValidateResponse);
+}
+
+export async function postLoginPassword(
+  username: string,
+  authKey: string,
+): Promise<{ pendingToken: string; totpRequired: true }> {
+  const body = parseInput(loginPasswordInput, { username, authKey });
+  return postParsed('/api/login/password', body, loginPasswordResponse);
+}
+
+export async function postLoginTotp(
+  pendingToken: string,
+  code: string,
+): Promise<{ account: PublicAccount }> {
+  const body = parseInput(loginTotpInput, { pendingToken, code });
+  return postParsed('/api/login/totp', body, loginTotpResponse);
+}
+
+export async function postLogout(): Promise<void> {
+  await postJson('/api/logout', {});
+}
+
+export async function getSession(): Promise<{ account: PublicAccount }> {
+  return getParsed('/api/session', sessionResponse);
+}
+
+export async function getMembers(): Promise<{ members: MemberSummary[] }> {
+  return getParsed('/api/members', membersResponse);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Keys                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export async function getKeys(): Promise<KeysResponse> {
+  return getParsed('/api/keys', keysResponse);
+}
+
+export async function getKeysPending(): Promise<KeysPendingResponse> {
+  return getParsed('/api/keys/pending', keysPendingResponse);
+}
+
+export async function grantKeys(
+  seals: readonly GrantSeal[],
+): Promise<GrantSealsResponse> {
+  const body = parseInput(grantKeysInput, { seals });
+  return postParsed('/api/keys', body, grantSealsResponse);
+}
+
+export async function rotateKeys(
+  fromVersion: number,
+  toVersion: number,
+  seals: readonly RotateSeal[],
+): Promise<RotateKeysResponse> {
+  const body = parseInput(rotateKeysInput, { fromVersion, toVersion, seals });
+  return postParsed('/api/keys/rotate', body, rotateKeysResponse);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sync                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export async function getSync(since?: number, limit?: number): Promise<SyncResponse> {
+  const params = new URLSearchParams();
+
+  if (since !== undefined) {
+    params.set('since', String(parseInput(syncSinceInput, since)));
+  }
+  if (limit !== undefined) {
+    params.set('limit', String(parseInput(syncLimitInput, limit)));
+  }
+
+  const query = params.toString();
+  return getParsed(query.length > 0 ? `/api/sync?${query}` : '/api/sync', syncResponse);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Password reset                                                             */
+/* -------------------------------------------------------------------------- */
+
+export async function postResetValidate(
+  token: string,
+): Promise<{ valid: true; username: string; expiresAt: string }> {
+  const body = parseInput(resetValidateInput, { token });
+  return postParsed('/api/reset/validate', body, resetValidateResponse);
+}
+
+export async function postReset(input: AccountMaterial & { token: string }): Promise<void> {
+  const body = parseInput(resetInput, input);
+  await postJson('/api/reset', body);
+}

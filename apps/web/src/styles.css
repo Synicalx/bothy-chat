@@ -103,48 +103,6 @@ h1 {
   font-size: 0.9375rem;
 }
 
-.seed-preview {
-  border-style: dashed;
-}
-
-.seed-preview h2 {
-  margin: 0;
-  font-size: clamp(1.35rem, 4vw, 1.75rem);
-  line-height: 1.25;
-}
-
-.seed-preview h3 {
-  margin: 1.25rem 0 0.5rem;
-  color: var(--accent);
-  font-size: 0.9375rem;
-  letter-spacing: 0.02em;
-}
-
-.seed-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem 1.5rem;
-}
-
-.seed-list {
-  margin: 0;
-  padding-left: 1.15rem;
-}
-
-.seed-list li {
-  margin: 0.3rem 0;
-}
-
-.seed-name {
-  font-weight: 600;
-}
-
-.seed-topic,
-.seed-role {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
 .loading-text {
   margin: 0;
   color: var(--muted);
@@ -181,10 +139,6 @@ button:focus-visible {
   .card {
     padding: 1.5rem 1.25rem;
   }
-
-  .seed-preview-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -197,3 +151,325 @@ button:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* Auth and onboarding                                                        */
+/* -------------------------------------------------------------------------- */
+
+.auth-card {
+  width: min(100%, 30rem);
+}
+
+.auth-card .lead {
+  color: var(--muted);
+}
+
+.auth-card h1 {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+}
+
+.steps {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  flex: 1;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.steps li[aria-current="step"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.field label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.field input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.field input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus);
+}
+
+.field input[readonly] {
+  color: var(--muted);
+}
+
+.field-invalid input {
+  border-color: var(--danger);
+}
+
+.field-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+.form button {
+  margin-top: 0;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.form-actions button {
+  margin-top: 0;
+}
+
+.button-secondary {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+.button-secondary:hover {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.link-button {
+  min-height: auto;
+  margin-top: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.link-button:hover {
+  background: none;
+  color: var(--accent-strong);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 0.9375rem;
+}
+
+.notice-info {
+  border-color: #2f5a72;
+  background: #12222c;
+  color: var(--text);
+}
+
+.notice-error {
+  border-color: var(--danger);
+  background: #2a1614;
+  color: var(--danger);
+}
+
+.auth-footer {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.9375rem;
+}
+
+.auth-footer a,
+.auth-card a {
+  color: var(--accent);
+}
+
+.auth-section h2 {
+  margin: 1.25rem 0 0;
+  font-size: 1.125rem;
+}
+
+.qr-code {
+  width: min(100%, 14rem);
+  margin: 1rem auto;
+  padding: 0.6rem;
+  border-radius: 0.4rem;
+  background: #ffffff;
+}
+
+.qr-code svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.qr-placeholder {
+  margin: 1rem 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.secret-block {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.secret-value {
+  display: block;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  font-family:
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+}
+
+.boot-card {
+  text-align: left;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Key onboarding and chat shell                                              */
+/* -------------------------------------------------------------------------- */
+
+.member-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-list-dimmed {
+  opacity: 0.72;
+}
+
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.member-row:last-child {
+  border-bottom: 0;
+}
+
+.member-row-disabled {
+  opacity: 0.5;
+}
+
+.member-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.member-tag {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.member-you {
+  border-color: #2f5a72;
+  color: var(--accent);
+}
+
+.waiting-members {
+  margin-top: 0.5rem;
+}
+
+.waiting-ask {
+  color: var(--text);
+}
+
+.chat-shell {
+  width: min(100%, 34rem);
+}
+
+.chat-shell-header .lead {
+  margin-top: 0.5rem;
+}
+
+.chat-shell-members {
+  margin-top: 1rem;
+}
+
+.chat-shell-members .member-list {
+  margin-top: 0.5rem;
+}
+
+.chat-shell-status {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.chat-shell-status button,
+.chat-shell-actions button {
+  margin-top: 0;
+}
+
+.chat-shell-actions {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+

@@ -15,6 +15,8 @@
 export const POLL_INTERVAL_VISIBLE_MS = 5_000;
 export const POLL_INTERVAL_HIDDEN_MS = 30_000;
 export const POLL_INTERVAL_PENDING_KEY_MS = 10_000;
+/** How long the waiting screen stays quiet before asking the user to nudge a member. */
+export const WAITING_ASK_MEMBER_MS = 60_000;
 export const PAGE_SIZE = 100;
 
 /* -------------------------------------------------------------------------- */
