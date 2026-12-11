@@ -24,6 +24,7 @@ import {
   MAX_SEALS_PER_REQUEST,
   MAX_UPLOAD_BYTES,
   MEDIA_FRAMING_BYTES,
+  MEDIA_RETENTION_BATCH_SIZE,
   MEDIA_RETENTION_DAYS,
   PAGE_SIZE,
   PASSWORD_MIN_LENGTH,
@@ -52,6 +53,7 @@ describe('build tunables', () => {
 
     expect(MAX_UPLOAD_BYTES).toBe(10_485_760);
     expect(MEDIA_RETENTION_DAYS).toBe(90);
+    expect(MEDIA_RETENTION_BATCH_SIZE).toBe(50);
     expect(THUMB_MAX_EDGE_PX).toBe(512);
     expect(THUMB_QUALITY).toBe(0.75);
     expect(IMAGE_MAX_EDGE_PX).toBe(2_048);

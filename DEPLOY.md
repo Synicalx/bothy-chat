@@ -1,10 +1,10 @@
-# Deploying Bothy (M0)
+# Deploying Bothy (M1 database)
 
-This is the fresh-clone deployment path for the **M0 skeleton**. It deploys the static web shell to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin.
+This is the fresh-clone deployment path for the **M1 database** milestone. It deploys the static web shell to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the M1 schema, and optionally loads the development seed.
 
-M0 is deliberately small: the deployed Worker only serves `GET /api/health` and `GET /api/config`. There is no setup screen, login, account creation, channel, or messaging yet. Those arrive in later milestones. Do not expect a usable chat server after following this guide.
+M1 is still not a usable chat server. The deployed Worker only serves `GET /api/health` and `GET /api/config`. There is no setup screen, login, account creation, real channel UI, or messaging. The seeded preview is a development-only aid and is not built into the static app. Later milestones add the rest. Do not expect a working chat server after following this guide.
 
-All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist in M0; they are a later milestone. Do not invent or substitute undocumented scripts.
+All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist yet; they are a later milestone. Do not invent or substitute undocumented scripts.
 
 ## What you need
 
@@ -12,6 +12,7 @@ All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts de
 - pnpm, via Corepack (`corepack enable`) or a normal pnpm install.
 - A Cloudflare account. The free tier is enough.
 - A Cloudflare zone and a hostname for the instance. Examples use `chat.example.com`; replace it everywhere with your own.
+- A D1 database for M1. The free tier is enough.
 - No global Wrangler install is required. Commands below use the Wrangler dependency through pnpm.
 
 ## 1. Clone and install
@@ -66,16 +67,62 @@ cp wrangler.example.toml wrangler.toml
 
 The Wrangler config lives at the repository root and points at `apps/api/src/index.ts` as the Worker entry. Do not move it into `apps/api`.
 
-### Bindings in M0
+### Bindings in M1
 
-`wrangler.example.toml` contains D1 and R2 binding placeholders. **They may remain commented out during M0**, because `/api/health` and `/api/config` do not use D1 or R2. Do not create databases or buckets just to satisfy M0.
+M1 needs D1. The copied `wrangler.toml` has an active `[[d1_databases]]` block. Fill in:
 
-Later milestones will require real resource IDs:
+- `binding = "DB"` — the binding name the Worker code expects.
+- `database_name` — `bothy` by default, or your `INSTANCE_SLUG`.
+- `database_id` — from the create command below.
+- `migrations_dir = "migrations"`.
 
-- D1 database ID for the `DB` binding.
-- R2 bucket name for the `MEDIA` binding.
+Create the database once in your own account:
 
-When those milestones arrive, create the resources in your own account, uncomment the bindings, and fill in the IDs. Resource IDs are instance-specific and must never be committed.
+```bash
+pnpm wrangler d1 create bothy
+```
+
+Copy the returned `database_id` into the ignored `wrangler.toml`. If `INSTANCE_SLUG` is not `bothy`, use that name and replace `bothy` in the root `db:migrate:*` scripts; the seed script reads `INSTANCE_SLUG` from the environment.
+
+The R2 `MEDIA` binding stays commented until the media milestone. Do not create a bucket for M1.
+
+Resource IDs are instance-specific and must never be committed.
+
+### Apply the M1 schema and development seed
+
+Apply the schema to the local D1 database used by `pnpm dev`:
+
+```bash
+pnpm db:migrate:local
+```
+
+For a fresh deployed instance, apply the schema to the remote database:
+
+```bash
+pnpm db:migrate:remote
+```
+
+Wrangler prompts before applying remote migrations. Check the database name in the prompt.
+
+The development seed is optional. It is destructive: it deletes every row in the target database and then inserts one admin, three members, three channels, settings, and one server key version per account.
+
+Local:
+
+```bash
+pnpm seed
+```
+
+Remote (explicit confirmation required):
+
+```bash
+pnpm seed -- --remote --yes
+```
+
+Never run the seed against an instance with real accounts or messages. Remote seeding refuses to run without `--yes`.
+
+All seeded key material is random placeholder data, not real crypto. The sealed keys are shape-valid `0x02` hybrid seal blobs but cannot be opened.
+
+After a successful seed, `apps/web/.seed-preview.json` is written. It is git-ignored. The Vite dev server serves it at `/seed-preview.json`, and the development web app renders a read-only "Seeded preview" card. The file is outside `public/`, so it is never copied into `apps/web/dist`, and the production app does not fetch or render it. Do not add it to `public/` or upload it to Pages.
 
 ## 4. Upload the required secrets
 
@@ -106,13 +153,13 @@ The API validates required environment values at boot and fails with a clear mes
 
 ### Optional capabilities
 
-`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them for M0. When those features are implemented:
+`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them for M1. When those features are implemented:
 
 - Without `TENOR_API_KEY`, the GIF picker stays hidden.
 - Without both VAPID keys, push stays hidden.
 - Absence is a clean degradation, not an error.
 
-`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists in M0.
+`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists in M1.
 
 ## 5. Typecheck, test, and build
 
@@ -123,6 +170,16 @@ pnpm build
 ```
 
 All three must pass before deploying. `pnpm build` builds the workspace, including the static web app in `apps/web/dist`.
+
+Confirm the development-only seed preview did not enter the production build:
+
+```bash
+test ! -e apps/web/dist/seed-preview.json
+test ! -e apps/web/dist/.seed-preview.json
+find apps/web/dist -name '*seed-preview.json' -print
+```
+
+The second command must print nothing. The preview is served only by the Vite dev server from `apps/web/.seed-preview.json`, outside `public/`.
 
 If a root command is unavailable in your checkout, use the package-scoped equivalents, for example:
 
@@ -173,6 +230,8 @@ Deploy the built directory:
 ```bash
 pnpm wrangler pages deploy apps/web/dist --project-name <pages-project>
 ```
+
+Wrangler may warn that `wrangler.toml` lacks `pages_build_output_dir`. The command supplies `apps/web/dist` explicitly, so that warning is safe to ignore for this Pages deployment.
 
 `<pages-project>` is your own project name, for example `bothy-example`. The output directory is `apps/web/dist`; do not deploy the repository root.
 
@@ -225,6 +284,16 @@ curl -sSI https://chat.example.com/
 
 Expected: HTTP 200 and an HTML response from Pages.
 
+The development seed preview must not be available in production. Pages uses an SPA fallback, so an unknown path may return `index.html` with HTTP 200. Check that the response is not the seed JSON:
+
+```bash
+curl -sS https://chat.example.com/seed-preview.json | grep -q '"generatedAt"' \
+  && echo "unexpected seed preview" \
+  || echo "ok: no seed preview"
+```
+
+Expected: `ok: no seed preview`. Also confirm `apps/web/dist` contains no `.seed-preview.json`, as shown in step 5. The production app does not request this path.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
@@ -234,6 +303,10 @@ Expected: HTTP 200 and an HTML response from Pages.
 | `/` returns the Worker or a 404 | Pages custom domain is missing or the route is too broad | Attach `chat.example.com` to Pages; restrict the Worker route to `/api/*` |
 | Pages serves the app but `/api/*` returns HTML | `/api/*` is falling through to Pages | Fix route precedence and confirm the Worker is deployed |
 | `wrangler` cannot find configuration | Commands were run outside the repository root or `wrangler.toml` was not created | `cd` to the repo root and copy `wrangler.example.toml` to `wrangler.toml` |
+| `pnpm db:migrate:local` says the D1 binding is missing | The `[[d1_databases]]` block is missing, commented, or still has placeholder IDs | Fill in the real `database_name` and `database_id`, rerun |
+| Migrations apply to the wrong database | `database_name` or `INSTANCE_SLUG` does not match the intended D1 database | Check `wrangler.toml` and the Wrangler prompt, then rerun against the correct name |
+| Seed refuses to run remotely | `--yes` was omitted | Use `pnpm seed -- --remote --yes` only on a database you can destroy |
+| The seeded preview card does not appear | The seed was not run, the dev server is not running, or `apps/web/.seed-preview.json` is missing | Run `pnpm seed`, check the file, and use `pnpm dev`; a production build intentionally has no preview |
 | `pnpm install --frozen-lockfile` fails in CI | `pnpm-lock.yaml` is missing or out of date | Run `pnpm install` locally and commit the lockfile |
 
 ## Secret handling
@@ -241,9 +314,13 @@ Expected: HTTP 200 and an HTML response from Pages.
 - Use interactive `wrangler secret put`; never pass a secret as a command-line argument or pipe it in a way that lands in shell history or CI logs.
 - Never commit `.env`, `.dev.vars`, `wrangler.toml`, resource IDs, or any secret.
 - Never print secret values in deployment output, screenshots, issues, or documentation.
-- CI in M0 has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
+- CI in M1 has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
 - If a secret leaks, treat the instance as compromised: rotate it, redeploy, and review access. `TOTP_ENC_KEY` is special; changing it requires a planned re-encryption migration.
+- The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
+- `apps/web/.seed-preview.json` contains only development seed names and topics. It is git-ignored and must not be deployed to Pages or copied into `public/`.
 
-## After M0
+## After M1
 
-When later milestones land, this guide will grow to cover migrations, D1/R2 bindings, the first-run setup flow, channels, invites, and the optional setup/deploy scripts. Until then, the honest state is: static shell plus two public API routes.
+M1 adds the full D1 schema, local and remote migration commands, a destructive development seed, and a development-only seeded preview. The deployed Worker still serves only `GET /api/health` and `GET /api/config`.
+
+Later milestones will add the first-run setup flow, real auth and channel UI, messaging, media, and the optional setup/deploy scripts. Until then, the honest state is: static shell, two public API routes, a production D1 schema that is empty unless you seeded a throwaway instance, and a development-only preview.

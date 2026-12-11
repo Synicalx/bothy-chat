@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PublicConfig } from '@bothy/shared';
@@ -14,10 +14,46 @@ const validConfig: PublicConfig = {
   keySuite: KEY_SUITE,
 };
 
+const validPreview = {
+  generatedAt: '2026-12-11T00:00:00.000Z',
+  channels: [
+    { name: 'general', topic: 'General discussion', position: 1 },
+    { name: 'random', topic: 'Off-topic chatter', position: 2 },
+  ],
+  members: [
+    { username: 'alex', role: 'admin' },
+    { username: 'sam', role: 'member' },
+  ],
+};
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === 'string') {
+    return input;
+  }
+  if (input instanceof URL) {
+    return input.href;
+  }
+  return input.url;
+}
+
+function configCallCount(): number {
+  return fetchMock.mock.calls.filter(
+    ([input]) => requestUrl(input) === '/api/config',
+  ).length;
+}
+
+async function flushAsyncWork(): Promise<void> {
+  await act(async () => {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
   });
 }
 
@@ -43,7 +79,7 @@ describe('App', () => {
     expect(screen.queryByText('Chat')).not.toBeInTheDocument();
   });
 
-  it('renders the configured server name and the honest M0 status', async () => {
+  it('renders the configured server name and the honest M1 status', async () => {
     fetchMock.mockResolvedValue(jsonResponse(validConfig));
 
     render(<App />);
@@ -52,7 +88,8 @@ describe('App', () => {
       await screen.findByRole('heading', { name: 'Example Chat' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Bothy')).toBeInTheDocument();
-    expect(screen.getByText(/chat features are not implemented yet/i)).toBeInTheDocument();
+    expect(screen.getByText('M1 database')).toBeInTheDocument();
+    expect(screen.getByText(/API still serves only health and config/i)).toBeInTheDocument();
   });
 
   it('makes a same-origin request without custom Origin or CORS headers', async () => {
@@ -109,7 +146,7 @@ describe('App', () => {
     expect(
       await screen.findByRole('heading', { name: 'Example Chat' }),
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(configCallCount()).toBe(2);
   });
 
   it('shows the generic error state on a network failure, then retries', async () => {
@@ -129,6 +166,61 @@ describe('App', () => {
     expect(
       await screen.findByRole('heading', { name: 'Example Chat' }),
     ).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(configCallCount()).toBe(2);
+  });
+
+  it('renders the development-only seeded preview when the dev preview file exists', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input);
+
+      if (url === '/api/config') {
+        return Promise.resolve(jsonResponse(validConfig));
+      }
+      if (url === '/seed-preview.json') {
+        return Promise.resolve(jsonResponse(validPreview));
+      }
+      return Promise.reject(new Error(`unexpected request: ${url}`));
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Example Chat' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Seeded preview' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('#general')).toBeInTheDocument();
+    expect(screen.getByText('alex')).toBeInTheDocument();
+  });
+
+  it('keeps the status card and renders no preview when the dev preview is malformed', async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = requestUrl(input);
+
+      if (url === '/api/config') {
+        return Promise.resolve(jsonResponse(validConfig));
+      }
+      if (url === '/seed-preview.json') {
+        return Promise.resolve(
+          new Response('not json', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      return Promise.reject(new Error(`unexpected request: ${url}`));
+    });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Example Chat' }),
+    ).toBeInTheDocument();
+    await flushAsyncWork();
+
+    expect(
+      screen.queryByRole('heading', { name: 'Seeded preview' }),
+    ).not.toBeInTheDocument();
   });
 });

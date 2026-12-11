@@ -32,7 +32,7 @@ describe('GET /api/health', () => {
 });
 
 describe('GET /api/config', () => {
-  it('returns M0 defaults and the fixed key suite', async () => {
+  it('returns M1 defaults and the fixed key suite', async () => {
     const body = await readConfig();
 
     expect(body).toEqual({
@@ -55,7 +55,7 @@ describe('GET /api/config', () => {
     expect(body.selfPasswordChangeEnabled).toBe(true);
   });
 
-  it('does not advertise unimplemented optional capabilities in M0', async () => {
+  it('does not advertise unimplemented optional capabilities in M1', async () => {
     const body = await readConfig(
       makeEnv({
         TENOR_API_KEY: 'tenor-test-key',
@@ -84,7 +84,7 @@ describe('GET /api/config', () => {
     }
   });
 
-  it('never exposes VAPID values while push is unimplemented in M0', async () => {
+  it('never exposes VAPID values while push is unimplemented in M1', async () => {
     const env = makeEnv({
       VAPID_PUBLIC_KEY: 'vapid-public-value',
       VAPID_PRIVATE_KEY: 'vapid-private-value',

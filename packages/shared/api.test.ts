@@ -24,7 +24,7 @@ describe('API error codes', () => {
   });
 });
 
-describe('M0 API types', () => {
+describe('M1 API types', () => {
   it('health response is ok', () => {
     const health: HealthResponse = { ok: true };
     expect(health).toEqual({ ok: true });

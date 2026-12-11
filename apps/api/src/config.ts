@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Runtime configuration for the M0 Worker.
+ * Runtime configuration for the M1 Worker.
  *
  * This is the only module that reads raw environment values. Everything else
  * receives the parsed `AppConfig` object, so no route ever touches `env.X`

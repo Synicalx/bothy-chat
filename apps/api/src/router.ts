@@ -6,8 +6,9 @@ import type { AppConfig } from './config';
 import { jsonError, jsonResponse } from './http';
 
 /**
- * M0 has no query parameters. Strict empty schemas make unknown or duplicate
- * query keys a `bad_request` before any handler runs.
+ * The M1 health and config routes have no query parameters. Strict empty
+ * schemas make unknown or duplicate query keys a `bad_request` before any
+ * handler runs.
  */
 const emptyQuery = z.strictObject({});
 
@@ -21,9 +22,10 @@ interface Route {
 }
 
 function publicConfig(config: AppConfig): PublicConfig {
-  // M0 placeholders: there are no accounts until M1, and GIF search/push are
-  // not implemented until M7/M8. Never advertise a capability the running
-  // build cannot serve. Replace these as the corresponding milestones land.
+  // M1 placeholders: the bootstrap/setup flow arrives in M2, and GIF search
+  // and push are not implemented until M7/M8. Never advertise a capability the
+  // running build cannot serve. Replace these as the corresponding milestones
+  // land.
   const setupRequired = true;
   const gifEnabled = false;
   const pushEnabled = false;

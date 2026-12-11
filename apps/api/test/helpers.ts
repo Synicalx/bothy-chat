@@ -1,4 +1,4 @@
-import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { createExecutionContext, env as testEnv, waitOnExecutionContext } from 'cloudflare:test';
 import { expect } from 'vitest';
 
 import worker from '../src/index';
@@ -13,6 +13,7 @@ export const TEST_TOTP_ENC_KEY = 'test-only-not-a-real-totp-enc-key';
  * they never depend on `.dev.vars` or `.env`.
  */
 export const BASE_ENV = {
+  DB: testEnv.DB,
   SERVER_NAME: 'Chat',
   INSTANCE_SLUG: 'bothy',
   ALLOW_SELF_PASSWORD_CHANGE: 'false',

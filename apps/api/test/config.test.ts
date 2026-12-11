@@ -1,4 +1,5 @@
 import { KEY_SUITE } from '@bothy/shared/config';
+import { env as testEnv } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
 } from '../src/config';
 
 const BASE = {
+  DB: testEnv.DB,
   SERVER_NAME: 'Chat',
   INSTANCE_SLUG: 'bothy',
   ALLOW_SELF_PASSWORD_CHANGE: 'false',
@@ -29,7 +31,7 @@ function configErrorMessage(source: object): string {
 }
 
 describe('parseConfig', () => {
-  it('applies M0 defaults', () => {
+  it('applies M1 defaults', () => {
     const config = parseConfig({
       SETUP_TOKEN: 'setup',
       TOTP_ENC_KEY: 'totp',

@@ -5,6 +5,10 @@ import { defineConfig } from 'vitest/config';
  * Tests run in the Workers runtime. They load the committed example config,
  * never the git-ignored `wrangler.toml`, and supply fixed non-secret test
  * values so local `.dev.vars`/`.env` files cannot change the outcome.
+ *
+ * The `DB` D1 binding is supplied by the test Miniflare environment, so tests
+ * never touch the ignored local database or real Cloudflare resources. Tests
+ * apply `migrations/0001_init.sql` themselves against the test database.
  */
 export default defineConfig({
   plugins: [
@@ -13,6 +17,9 @@ export default defineConfig({
       remoteBindings: false,
       wrangler: { configPath: '../../wrangler.example.toml' },
       miniflare: {
+        d1Databases: {
+          DB: 'bothy-test-db',
+        },
         bindings: {
           SERVER_NAME: 'Chat',
           INSTANCE_SLUG: 'bothy',
@@ -24,6 +31,12 @@ export default defineConfig({
       },
     }),
   ],
+  server: {
+    fs: {
+      // Tests import migrations/0001_init.sql?raw from the repository root.
+      allow: ['../..'],
+    },
+  },
   test: {
     include: ['test/**/*.test.ts'],
   },

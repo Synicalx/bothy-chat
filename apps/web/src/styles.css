@@ -45,6 +45,9 @@ body {
   min-height: 100dvh;
   display: grid;
   place-items: center;
+  align-content: center;
+  align-content: safe center;
+  gap: 1.25rem;
   padding:
     max(1.5rem, env(safe-area-inset-top))
     max(1.25rem, env(safe-area-inset-right))
@@ -100,6 +103,48 @@ h1 {
   font-size: 0.9375rem;
 }
 
+.seed-preview {
+  border-style: dashed;
+}
+
+.seed-preview h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 4vw, 1.75rem);
+  line-height: 1.25;
+}
+
+.seed-preview h3 {
+  margin: 1.25rem 0 0.5rem;
+  color: var(--accent);
+  font-size: 0.9375rem;
+  letter-spacing: 0.02em;
+}
+
+.seed-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 1.5rem;
+}
+
+.seed-list {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.seed-list li {
+  margin: 0.3rem 0;
+}
+
+.seed-name {
+  font-weight: 600;
+}
+
+.seed-topic,
+.seed-role {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .loading-text {
   margin: 0;
   color: var(--muted);
@@ -135,6 +180,10 @@ button:focus-visible {
 @media (max-width: 30rem) {
   .card {
     padding: 1.5rem 1.25rem;
+  }
+
+  .seed-preview-grid {
+    grid-template-columns: 1fr;
   }
 }
 

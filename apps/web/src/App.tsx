@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PublicConfig } from '@bothy/shared';
 import { fetchPublicConfig } from './api/config';
+import { SeedPreview } from './seed-preview/SeedPreview';
 
 type LoadState =
   | { readonly status: 'loading' }
@@ -20,10 +21,10 @@ function ReadyState({ config }: { readonly config: PublicConfig }) {
     <section className="card" aria-labelledby="server-name">
       <p className="product">Bothy</p>
       <h1 id="server-name">{config.serverName}</h1>
-      <p className="badge">M0 skeleton</p>
+      <p className="badge">M1 database</p>
       <p className="lead">
-        The {config.serverName} instance is running the Bothy M0 skeleton.
-        Chat features are not implemented yet.
+        The {config.serverName} instance is running the Bothy M1 database
+        milestone. The API still serves only health and config.
       </p>
       <p className="note">
         Accounts, channels, messaging, and encryption arrive in later milestones.
@@ -83,7 +84,12 @@ export function App() {
   return (
     <main className="shell">
       {state.status === 'loading' && <LoadingState />}
-      {state.status === 'ready' && <ReadyState config={state.config} />}
+      {state.status === 'ready' && (
+        <>
+          <ReadyState config={state.config} />
+          {import.meta.env.DEV && <SeedPreview />}
+        </>
+      )}
       {state.status === 'error' && <ErrorState onRetry={retry} />}
     </main>
   );

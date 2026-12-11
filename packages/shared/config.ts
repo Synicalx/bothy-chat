@@ -23,6 +23,7 @@ export const PAGE_SIZE = 100;
 
 export const MAX_UPLOAD_BYTES = 10_485_760;
 export const MEDIA_RETENTION_DAYS = 90;
+export const MEDIA_RETENTION_BATCH_SIZE = 50;
 export const THUMB_MAX_EDGE_PX = 512;
 export const THUMB_QUALITY = 0.75;
 export const IMAGE_MAX_EDGE_PX = 2_048;

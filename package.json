@@ -2,6 +2,7 @@
   "name": "bothy",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "description": "Self-hosted, end-to-end encrypted group chat on Cloudflare.",
   "packageManager": "pnpm@12.28.0",
   "engines": {
@@ -11,7 +12,10 @@
     "dev": "pnpm -r --parallel --filter @bothy/web --filter @bothy/api run dev",
     "build": "pnpm -r --filter @bothy/web --filter @bothy/api run build",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r run test"
+    "test": "pnpm -r run test",
+    "db:migrate:local": "wrangler d1 migrations apply bothy --local --config wrangler.toml",
+    "db:migrate:remote": "wrangler d1 migrations apply bothy --remote --config wrangler.toml",
+    "seed": "node scripts/seed.ts"
   },
   "devDependencies": {
     "wrangler": "^4.173.1"

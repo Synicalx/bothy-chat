@@ -1,7 +1,7 @@
 import type { ApiErrorCode, ApiErrorResponse } from '@bothy/shared';
 
 /**
- * Every JSON response, including errors, carries the M0 cache and sniffing
+ * Every JSON response, including errors, carries the API cache and sniffing
  * headers. No CORS headers are ever emitted.
  */
 function baseHeaders(): Headers {
