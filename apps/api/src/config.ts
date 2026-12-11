@@ -22,7 +22,7 @@ const KEY_MESSAGES: Readonly<Record<string, string>> = {
   SERVER_NAME: 'SERVER_NAME must be a non-empty string when set',
   INSTANCE_SLUG: 'INSTANCE_SLUG must be a non-empty string when set',
   ALLOW_SELF_PASSWORD_CHANGE: BOOLEAN_MESSAGE,
-  TENOR_API_KEY: 'TENOR_API_KEY must be a non-empty string when set',
+  KLIPY_API_KEY: 'KLIPY_API_KEY must be a non-empty string when set',
   VAPID_PUBLIC_KEY: 'VAPID_PUBLIC_KEY must be a non-empty string when set',
   VAPID_PRIVATE_KEY: 'VAPID_PRIVATE_KEY must be a non-empty string when set',
 };
@@ -42,7 +42,7 @@ export class ConfigError extends Error {
 interface SecretBindings {
   readonly SETUP_TOKEN?: string;
   readonly TOTP_ENC_KEY?: string;
-  readonly TENOR_API_KEY?: string;
+  readonly KLIPY_API_KEY?: string;
   readonly VAPID_PUBLIC_KEY?: string;
   readonly VAPID_PRIVATE_KEY?: string;
 }
@@ -56,7 +56,7 @@ export interface AppConfig {
   readonly totpEncKey: string;
   readonly allowedOrigin: string;
   readonly allowSelfPasswordChange: boolean;
-  readonly tenorApiKey: string | null;
+  readonly klipyApiKey: string | null;
   readonly vapidPublicKey: string | null;
   readonly vapidPrivateKey: string | null;
   readonly gifEnabled: boolean;
@@ -111,7 +111,7 @@ const envSchema = z.object({
   SERVER_NAME: optionalString,
   INSTANCE_SLUG: optionalString,
   ALLOW_SELF_PASSWORD_CHANGE: booleanValue,
-  TENOR_API_KEY: optionalString,
+  KLIPY_API_KEY: optionalString,
   VAPID_PUBLIC_KEY: optionalString,
   VAPID_PRIVATE_KEY: optionalString,
 });
@@ -166,7 +166,7 @@ export function parseConfig(source: object): AppConfig {
   }
 
   const data = parsed.data;
-  const tenorApiKey = data.TENOR_API_KEY ?? null;
+  const klipyApiKey = data.KLIPY_API_KEY ?? null;
   const vapidPublicKey = data.VAPID_PUBLIC_KEY ?? null;
   const vapidPrivateKey = data.VAPID_PRIVATE_KEY ?? null;
 
@@ -177,10 +177,10 @@ export function parseConfig(source: object): AppConfig {
     totpEncKey: data.TOTP_ENC_KEY,
     allowedOrigin: data.ALLOWED_ORIGIN,
     allowSelfPasswordChange: data.ALLOW_SELF_PASSWORD_CHANGE,
-    tenorApiKey,
+    klipyApiKey,
     vapidPublicKey,
     vapidPrivateKey,
-    gifEnabled: tenorApiKey !== null,
+    gifEnabled: klipyApiKey !== null,
     pushEnabled: vapidPublicKey !== null && vapidPrivateKey !== null,
   };
 }

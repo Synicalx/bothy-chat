@@ -4,13 +4,17 @@ Rules for coding agents working in this repository. Read this before changing co
 
 ## What Bothy is
 
-Bothy is a private, end-to-end encrypted chat server for a small group. Many accounts, many channels, one server. It runs as a PWA with a static frontend on Cloudflare Pages and a JSON API on Cloudflare Workers. Every deployment is independent; the same code is configured per instance through environment variables. There is no open signup, no hosted service, and no server-side access to message plaintext.
+Bothy is a private chat server for a small group. Text and uploaded media are end-to-end encrypted; GIFs are hotlinked from KLIPY as a deliberate privacy exception. Many accounts, many channels, one server. It runs as a PWA with a static frontend on Cloudflare Pages and a JSON API on Cloudflare Workers. Every deployment is independent; the same code is configured per instance through environment variables. There is no open signup, no hosted service, and no server-side access to message plaintext.
 
-## Current status: M6 encrypted media
+## Current status: M7 GIF picker (client-direct KLIPY)
 
-The repository is at M6. It is a working text and inline-media chat server: real accounts, encrypted text and media messages, channels, and history. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, CI, the shared client crypto module (X-Wing, hybrid bundles, Argon2id/HKDF, `0x01`/`0x02` framing, envelope types), server key delivery and rotation, the browser setup/join/login/unlock/waiting/reset onboarding, channel CRUD with archive/order, the `/api/sync` cursor, the local channel/message cache, the sidebar and mobile drawer, unread badges, a decrypted timeline with sender grouping, the `POST /api/messages` send path, the plaintext outbox with retry/backoff and rotation re-encryption, pending and failed states, and the composer. M6 adds client-side image downscaling and thumbnails, per-file media encryption, `POST /api/media` and `GET /api/media/:id` backed by R2, inline image and video rendering, over-cap handling, and the expired-media placeholder.
+The repository is at M7. M6 encrypted media is complete and pushed. It is a working text and inline-media chat server: real accounts, encrypted text and media messages, channels, and history. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, CI, the shared client crypto module (X-Wing, hybrid bundles, Argon2id/HKDF, `0x01`/`0x02` framing, envelope types), server key delivery and rotation, the browser setup/join/login/unlock/waiting/reset onboarding, channel CRUD with archive/order, the `/api/sync` cursor, the local channel/message cache, the sidebar and mobile drawer, unread badges, a decrypted timeline with sender grouping, the `POST /api/messages` send path, the plaintext outbox with retry/backoff and rotation re-encryption, pending and failed states, and the composer. M6 adds client-side image downscaling and thumbnails, per-file media encryption, `POST /api/media` and `GET /api/media/:id` backed by R2, inline image and video rendering, over-cap handling, and the expired-media placeholder.
 
-GIFs, push, retention, exports, the admin invite/member UI, the avatar UI, and the setup/deploy scripts are **not implemented**. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
+M7 adds the client-direct KLIPY GIF picker. The browser calls `api.klipy.com` directly for search and trending, and loads GIF media directly from KLIPY's static hosts. `/api/config` returns `gifEnabled`, `gifProvider: "klipy"`, and a public `gifClientKey` only when `KLIPY_API_KEY` is set. GIF messages still travel inside the normal encrypted envelope as `kind: "gif"`, so the server sees only ciphertext. There is no `/api/gifs/search` route, no server proxy or cache, and no R2 storage for GIFs. M7 is implemented and covered by tests; keep it that way when changing the picker.
+
+**GIFs are a deliberate privacy exception.** KLIPY sees each member's IP address and their search and GIF requests, recipients contact KLIPY directly, and GIF media is neither end-to-end encrypted nor stored by Bothy. Uploaded images and video remain E2E encrypted. Say this plainly in docs and UI copy; do not imply GIFs get the M6 protection.
+
+Push, retention, exports, the admin invite/member UI, the avatar UI, and the setup/deploy scripts are **not implemented**. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
 
 ## Milestone order
 
@@ -25,7 +29,7 @@ Build milestones in order. Do not skip ahead, and do not mix a later milestone i
 | M4 | Channels and sync cursor |
 | M5 | Messaging and outbox |
 | M6 | Encrypted media |
-| M7 | GIF search proxy |
+| M7 | GIF picker (client-direct KLIPY) |
 | M8 | PWA and Web Push |
 | M9 | Hardening, retention, moderation, audit, exports |
 | M10 | Self-hosting scripts, packaging, final deploy docs |
@@ -108,6 +112,14 @@ Package names are `@bothy/web`, `@bothy/api`, and `@bothy/shared`. The Wrangler 
 - The server never sees passwords, message plaintext, private keys, or per-file media keys. Do not add a server-side recovery backdoor.
 - Every invariant needs a unit test, including suite mismatch, tamper rejection, and rotation races.
 
+## GIF rules (M7)
+
+- **GIFs are the one deliberate non-E2E attachment path.** Do not proxy, cache, download, re-host, encrypt, or store GIF media. The browser searches and loads it from KLIPY; only the message envelope is encrypted. Uploaded images and video keep the M6 per-file encryption.
+- **The provider key is deliberately client-visible.** `KLIPY_API_KEY` is a public client key returned by `GET /api/config` as `gifClientKey` only when it is set. It is not a secret and must not authenticate anything. Do not send it to the provider from the Worker, treat it as confidential, or reuse a confidential key for it.
+- **Validate GIF URLs against the allowlist.** Envelope `url` and `previewUrl` must be `https` and their hostname must exactly match an entry in `GIF_MEDIA_HOSTS` from `packages/shared/config.ts` (`static.klipy.com`, `static1.klipy.com`, `static2.klipy.com`). No arbitrary origin, redirect, `data:` URL, or Bothy/R2 URL.
+- **Envelope shape.** `kind: "gif"` with `{ provider: "klipy", id, url, previewUrl, width, height, title? }`. It is encrypted like text and media; the server sees only ciphertext and must never receive the search query or selected GIF metadata.
+- **No server GIF surface.** There is no `/api/gifs/search` route, no `gifs` rate-limit policy, and no GIF upload/read path on R2. Do not add one.
+
 ## Logging and secret hygiene
 
 Never log, echo, or return:
@@ -130,16 +142,16 @@ Log only redacted request metadata. Error responses must not include internal de
 - Every route is wired to a rate-limit policy from `packages/shared/config.ts`. Sensitive routes use D1; high-frequency reads may use local buckets.
 - **Invite and reset secrets stay out of URL paths, query strings, referrers, and logs.** Use fragment links (`/join#<code>`, `/reset#<token>`) and POST bodies only, so secrets do not reach servers, referrers, or analytics.
 - **Admin step-up and audit.** Invite creation, role changes, member removal, and password reset require a fresh `X-TOTP-Code` step-up. Every admin mutation writes an `admin_audit` row. The final admin cannot be removed or demoted. Sessions are dropped on removal and reset.
-- Feature flags hide unavailable capabilities cleanly. Missing Tenor or VAPID config means the feature is absent, not a broken button.
+- Feature flags hide unavailable capabilities cleanly. Missing KLIPY or VAPID config means the feature is absent, not a broken button.
 - Security headers, CSP, HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy`, and frame denial belong in the hardening milestone; do not weaken them for convenience.
 
 ## Documentation rules
 
 - Keep README, DEPLOY, and AGENTS honest about what exists. Never describe planned features as working.
 - Use only placeholders and example values: `chat.example.com`, `<pages-project>`, `<your-repo-url>`.
-- Deployment docs must include the manual path for every step. In M6 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
-- D1 is required for migrations, seeding, auth, key delivery, channels, and messages. R2 (`MEDIA`) is required from M6 for encrypted media blobs; earlier milestones may leave it commented.
-- Do not copy design documents from the Obsidian vault or any external notes into this repository, and do not edit the vault. Summarize rules here instead.
+- Deployment docs must include the manual path for every step. In M7 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
+- D1 is required for migrations, seeding, auth, key delivery, channels, and messages. R2 (`MEDIA`) is required from M6 for encrypted media blobs; earlier milestones may leave it commented. GIFs never use R2.
+- Do not copy design documents from the Obsidian vault or any external notes into this repository. The vault is the operator's, so do not edit it, except when the operator explicitly asks for a specific vault update (as they did for the M7 GIF change). That is a one-off instruction, not a standing exception; summarize rules here instead.
 - No license exists yet. Do not add one unless asked.
 
 ## Cloudflare environment setup
@@ -152,7 +164,7 @@ https://developers.cloudflare.com/agent-setup/prompt.md
 
 Execute the OpenCode-relevant instructions from that document. Relevant Cloudflare skills are installed globally and should be loaded when the task matches them. The Cloudflare MCP server is registered but may require OAuth. If MCP authentication is needed, ask the operator to complete it through `/mcps`. **Do not run `opencode mcp auth` noninteractively.** Never ask for or handle the operator's Cloudflare credentials directly.
 
-For M6 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
+For M7 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
 
 ## Definition of done
 

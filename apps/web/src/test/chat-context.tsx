@@ -4,8 +4,11 @@ import type {
   StoredMessage,
   StoredOutboxItem,
 } from '../db/idb';
-import type { EnvelopeMedia } from '@bothy/shared/envelope';
-import { buildMediaEnvelope, buildTextEnvelope } from '../messages/build';
+import type {
+  EnvelopeGif,
+  EnvelopeMedia,
+} from '@bothy/shared/envelope';
+import { buildGifEnvelope, buildMediaEnvelope, buildTextEnvelope } from '../messages/build';
 import type { OutboxState } from '../messages/sender';
 import type { SyncState } from '../sync/service';
 
@@ -22,6 +25,22 @@ export function makeEnvelopeMedia(
     bytes: 1024,
     width: 640,
     height: 480,
+    ...overrides,
+  };
+}
+
+/** A shape-valid KLIPY GIF descriptor; URLs point at the provider, not Bothy. */
+export function makeEnvelopeGif(
+  overrides: Partial<EnvelopeGif> = {},
+): EnvelopeGif {
+  return {
+    provider: 'klipy',
+    id: 'hello-hi-662',
+    url: 'https://static.klipy.com/ii/example/hello.gif',
+    previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+    width: 498,
+    height: 498,
+    title: 'Hello',
     ...overrides,
   };
 }
@@ -59,6 +78,7 @@ export function makeMessage(overrides: Partial<StoredMessage> = {}): StoredMessa
     kind: 'text',
     text: 'hello',
     media: null,
+    gif: null,
     status: 'sent',
     ...overrides,
   };
@@ -86,6 +106,7 @@ export interface OutboxItemOverrides {
   readonly senderId?: number;
   readonly text?: string;
   readonly media?: EnvelopeMedia | null;
+  readonly gif?: EnvelopeGif | null;
   readonly sentAt?: string;
   readonly createdAt?: string;
   readonly attempts?: number;
@@ -104,25 +125,37 @@ export function makeOutboxItem(
   const channelId = overrides.channelId ?? 1;
   const senderId = overrides.senderId ?? 1;
   const media = overrides.media ?? null;
+  const gif = overrides.gif ?? null;
   const envelope =
-    media !== null
-      ? buildMediaEnvelope({
+    gif !== null
+      ? buildGifEnvelope({
           channelId,
           senderId,
-          media,
+          gif,
           ...(overrides.text === undefined || overrides.text.length === 0
             ? {}
             : { text: overrides.text }),
           id,
           sentAt,
         })
-      : buildTextEnvelope({
-          channelId,
-          senderId,
-          text: overrides.text ?? 'hello',
-          id,
-          sentAt,
-        });
+      : media !== null
+        ? buildMediaEnvelope({
+            channelId,
+            senderId,
+            media,
+            ...(overrides.text === undefined || overrides.text.length === 0
+              ? {}
+              : { text: overrides.text }),
+            id,
+            sentAt,
+          })
+        : buildTextEnvelope({
+            channelId,
+            senderId,
+            text: overrides.text ?? 'hello',
+            id,
+            sentAt,
+          });
 
   return {
     id,

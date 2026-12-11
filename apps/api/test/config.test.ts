@@ -44,7 +44,7 @@ describe('parseConfig', () => {
       instanceSlug: 'bothy',
       allowedOrigin: 'https://chat.example.com',
       allowSelfPasswordChange: false,
-      tenorApiKey: null,
+      klipyApiKey: null,
       vapidPublicKey: null,
       vapidPrivateKey: null,
       gifEnabled: false,
@@ -58,7 +58,7 @@ describe('parseConfig', () => {
       SERVER_NAME: 'The Bothy',
       INSTANCE_SLUG: 'example-instance',
       ALLOW_SELF_PASSWORD_CHANGE: 'true',
-      TENOR_API_KEY: 'tenor-key',
+      KLIPY_API_KEY: 'klipy-client-key',
       VAPID_PUBLIC_KEY: 'vapid-public',
       VAPID_PRIVATE_KEY: 'vapid-private',
     });
@@ -68,7 +68,7 @@ describe('parseConfig', () => {
     expect(config.allowSelfPasswordChange).toBe(true);
     expect(config.gifEnabled).toBe(true);
     expect(config.pushEnabled).toBe(true);
-    expect(config.tenorApiKey).toBe('tenor-key');
+    expect(config.klipyApiKey).toBe('klipy-client-key');
     expect(config.vapidPublicKey).toBe('vapid-public');
     expect(config.vapidPrivateKey).toBe('vapid-private');
   });
@@ -190,7 +190,7 @@ describe('parseConfig', () => {
       ...BASE,
       SERVER_NAME: '   ',
       INSTANCE_SLUG: '',
-      TENOR_API_KEY: '',
+      KLIPY_API_KEY: '',
       VAPID_PUBLIC_KEY: '   ',
       VAPID_PRIVATE_KEY: '',
     });
@@ -199,7 +199,7 @@ describe('parseConfig', () => {
     expect(config.instanceSlug).toBe('bothy');
     expect(config.gifEnabled).toBe(false);
     expect(config.pushEnabled).toBe(false);
-    expect(config.tenorApiKey).toBeNull();
+    expect(config.klipyApiKey).toBeNull();
     expect(config.vapidPublicKey).toBeNull();
     expect(config.vapidPrivateKey).toBeNull();
   });

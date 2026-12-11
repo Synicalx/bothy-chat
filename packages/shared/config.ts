@@ -94,12 +94,35 @@ export const PUSH_ENDPOINT_MAX_LENGTH = 2_048;
 export const PUSH_SUBSCRIPTIONS_MAX = 10;
 
 /* -------------------------------------------------------------------------- */
-/* GIF proxy                                                                  */
+/* GIF provider                                                               */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * The GIF picker is client-direct: the browser searches and loads media from
+ * the provider. The API key is therefore public and is delivered through
+ * `/api/config`; it is not a server-side secret. This is a deliberate privacy
+ * exception to the encrypted-upload path in M6.
+ */
+export const GIF_PROVIDER = 'klipy' as const;
+export type GifProvider = typeof GIF_PROVIDER;
+
+export const GIF_API_HOST = 'api.klipy.com';
+export const GIF_MEDIA_HOSTS = [
+  'static.klipy.com',
+  'static1.klipy.com',
+  'static2.klipy.com',
+] as const;
+export const GIF_PROVIDER_DISPLAY_NAME = 'KLIPY';
+export const GIF_SEARCH_PLACEHOLDER = 'Search KLIPY';
+export const GIF_ATTRIBUTION = 'Powered by KLIPY';
+
 export const MAX_GIF_QUERY_LENGTH = 64;
+export const GIF_RESULT_LIMIT = 24;
+export const GIF_SEARCH_DEBOUNCE_MS = 300;
 export const GIF_TIMEOUT_MS = 5_000;
 export const GIF_MAX_RESPONSE_BYTES = 1_048_576;
+/** API-side content filter level, applied before results reach the client. */
+export const GIF_CONTENT_FILTER = 'high' as const;
 
 /* -------------------------------------------------------------------------- */
 /* Crypto suite                                                               */
@@ -303,12 +326,6 @@ export const RATE_LIMITS = {
     limit: 300,
     windowMs: MINUTE_MS,
     backend: 'local',
-  },
-  gifsSearch: {
-    scope: 'gifs-search:account',
-    limit: 30,
-    windowMs: MINUTE_MS,
-    backend: 'd1',
   },
   pushSubscribe: {
     scope: 'push-subscribe:account',

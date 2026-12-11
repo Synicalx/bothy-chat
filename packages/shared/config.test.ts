@@ -106,7 +106,7 @@ describe('rate limit policies', () => {
   const policies = Object.entries(RATE_LIMITS);
 
   it('defines one policy per API contract row', () => {
-    expect(policies).toHaveLength(30);
+    expect(policies).toHaveLength(29);
   });
 
   it('uses only the documented backends', () => {

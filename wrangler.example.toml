@@ -28,10 +28,15 @@ workers_dev = false
 # Non-secret runtime vars
 # ---------------------------------------------------------------------------
 # Secrets are never stored here. Set them with `wrangler secret put`:
-#   SETUP_TOKEN, TOTP_ENC_KEY, TENOR_API_KEY, VAPID_PRIVATE_KEY
+#   SETUP_TOKEN, TOTP_ENC_KEY, VAPID_PRIVATE_KEY
 #
 # Optional vars (uncomment and set to enable the capability):
 #   VAPID_PUBLIC_KEY = "REPLACE_WITH_VAPID_PUBLIC_KEY"
+#
+# KLIPY_API_KEY is optional. Store it with `wrangler secret put KLIPY_API_KEY`
+# to keep it out of the repo, but treat it as public: `/api/config` returns it
+# to browsers so they can call api.klipy.com directly. A KLIPY test key is
+# limited to 100 requests/hour; request production access in the Partner Panel.
 
 [vars]
 SERVER_NAME = "Chat"

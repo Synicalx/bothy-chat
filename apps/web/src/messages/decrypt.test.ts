@@ -80,6 +80,7 @@ describe('decryptSyncMessage', () => {
       kind: 'text',
       text: 'hello from the other side',
       media: null,
+      gif: null,
       status: 'sent',
     });
   });
@@ -122,6 +123,7 @@ describe('decryptSyncMessage', () => {
       kind: 'text',
       text: '',
       media: null,
+      gif: null,
       status: 'sent',
       decryptFailed: true,
     });

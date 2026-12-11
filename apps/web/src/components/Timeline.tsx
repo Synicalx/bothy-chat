@@ -3,6 +3,7 @@ import { SENDER_GROUP_WINDOW_MS } from '@bothy/shared/config';
 
 import type { StoredMessage, StoredOutboxItem } from '../db/idb';
 import type { MediaDescriptor } from '../media/cache';
+import { GifView } from './GifView';
 import { MediaView } from './MediaView';
 
 function formatTime(sentAt: string): string {
@@ -140,6 +141,12 @@ function MessageBody({ message, loadMedia }: MessageBodyProps) {
             ) : (
               <p className="message-text message-media">Attachment</p>
             ))}
+          {message.kind === 'gif' && message.gif !== null && (
+            <GifView gif={message.gif} />
+          )}
+          {message.kind === 'gif' && message.gif === null && (
+            <p className="message-text message-media">GIF unavailable</p>
+          )}
           {message.text !== null && message.text.length > 0 && (
             <p className="message-text">{message.text}</p>
           )}
@@ -275,6 +282,11 @@ export function Timeline({
                 {item.envelope.media !== undefined &&
                   item.envelope.media !== null && (
                     <MediaView media={item.envelope.media} loadMedia={loadMedia} />
+                  )}
+
+                {item.envelope.gif !== undefined &&
+                  item.envelope.gif !== null && (
+                    <GifView gif={item.envelope.gif} />
                   )}
 
                 {item.envelope.text !== undefined &&

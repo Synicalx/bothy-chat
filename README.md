@@ -1,14 +1,16 @@
 # Bothy
 
-Bothy is a private chat server for a small group. Many accounts, many channels, one server. Text and inline media, end-to-end encrypted, running as a PWA on Cloudflare's free tier. It is closer to a small private Discord than a two-person IRC: a channel list, a member list, and invites by code. No presence, no calls, no open signup.
+Bothy is a private chat server for a small group. Many accounts, many channels, one server. Text and uploaded media are end-to-end encrypted; GIFs are hotlinked from KLIPY as a deliberate exception. It runs as a PWA on Cloudflare's free tier. It is closer to a small private Discord than a two-person IRC: a channel list, a member list, and invites by code. No presence, no calls, no open signup.
 
 Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, set a few environment values, and run their own independent server. The application code is the same for everyone; only configuration differs. See [DEPLOY.md](DEPLOY.md).
 
-## Status: M6 encrypted media
+## Status: M7 GIF picker (client-direct KLIPY)
 
-The current implementation is the **M6 encrypted media** milestone. It is a working text and inline-media chat server: accounts, encrypted text and media messages, channels, history, unread badges, the composer, and inline images and video all work. GIFs, push, and the later operational features are still to come.
+M6 encrypted media is complete and pushed. The current milestone is **M7 GIF picker**, implemented and covered by tests. M7 adds an optional GIF picker that searches KLIPY from the browser and sends the selected GIF inside the normal encrypted message envelope. The browser also loads the GIF media directly from KLIPY, so the Worker never proxies, caches, downloads, re-uploads, encrypts, or stores GIF media on R2.
 
-What exists at M6:
+**GIFs are a deliberate privacy exception.** Unlike uploaded images and video, GIFs are not end-to-end encrypted and are not stored by Bothy. KLIPY sees each member's IP address and their search and GIF requests, and every recipient's browser contacts KLIPY directly to render the GIF. The encrypted envelope still hides the surrounding message and the selected GIF metadata from the server. Members who need every attachment to be E2E encrypted should use the image and video uploader; GIFs are not available offline unless the browser has already cached them.
+
+What exists from M0 to M6:
 
 - A pnpm workspace with `apps/web` (Vite + React + TypeScript), `apps/api` (Cloudflare Worker), and `packages/shared`.
 - The full D1 schema in `migrations/0001_init.sql`, typed query helpers, root migration commands, and a resettable development seed.
@@ -24,7 +26,14 @@ What exists at M6:
 - The `/api/sync` cursor client pages through history, stores decrypted messages locally, refreshes the channel/member mirror when `configVersion` changes, and runs the grant loop when `grantsPending` is set.
 - `wrangler.example.toml`, `.env.example`, this README, [DEPLOY.md](DEPLOY.md), [AGENTS.md](AGENTS.md), and CI.
 
-What does **not** exist yet: GIF search, PWA install/service-worker support, push notifications, retention, exports, the admin invite/member UI, the avatar UI, and the setup/deploy helper scripts. Do not assume any of the missing features work based on the design described below. They are later milestones.
+M7 scope (implemented):
+
+- A client-direct KLIPY GIF picker: search and trending come from `api.klipy.com`, and the selected media is loaded from KLIPY's static hosts.
+- `GET /api/config` returns `gifEnabled`, `gifProvider: "klipy"`, and a public `gifClientKey` only when `KLIPY_API_KEY` is set.
+- GIF messages use `kind: "gif"` in the normal encrypted envelope, with provider metadata (`provider`, `id`, `url`, `previewUrl`, `width`, `height`, optional `title`). The server sees only ciphertext.
+- Envelope validation accepts only `https` KLIPY media hosts. There is no `/api/gifs/search` route and no server-side GIF cache, proxy, download, re-upload, or R2 row.
+
+What does **not** exist yet: PWA install/service-worker support, push notifications, retention, exports, the admin invite/member UI, the avatar UI, and the setup/deploy helper scripts. Do not assume any of the missing features work based on the design described below. They are later milestones.
 
 ## Requirements
 
@@ -41,6 +50,7 @@ Bothy uses a static frontend plus a small JSON API. There is no server-side rend
 ```text
 Browser (PWA)
   ├── static app shell from Cloudflare Pages
+  ├── KLIPY GIF search and media (client-direct, only when enabled)
   ├── local IndexedDB store (key cache, channels, members, messages, media, read state, outbox)
   └── client-side crypto (Argon2id, HKDF, XChaCha20, X25519, ML-KEM-768, X-Wing)
              │ HTTPS, ciphertext and opaque seals only
@@ -57,6 +67,7 @@ Key architectural rules:
 - **Same origin.** Pages serves the app; the Worker serves `/api/*` on the same hostname. The Worker sends no CORS headers.
 - **Env-only instance configuration.** Server name, origin, and secrets come from environment variables and are read once at boot. There are no in-app instance settings and no source edits per deployment.
 - **The server never sees plaintext.** Message encryption and key handling happen in the browser. The Worker stores ciphertext and opaque blobs. Server-side crypto is limited to TOTP-secret encryption at rest and token hashing.
+- **GIFs are the one non-E2E attachment path.** The browser calls KLIPY directly for both search and media. Uploaded images and video stay client-encrypted in R2, and the GIF metadata still travels inside the encrypted envelope.
 - **Free-tier sized.** The design targets roughly 15 to 25 daily active people on Cloudflare's free plan.
 
 ### Repository layout
@@ -94,7 +105,17 @@ All per-deployment values are environment variables. The required ones are:
 | `TOTP_ENC_KEY` | Yes | none | Encrypts stored TOTP secrets at rest; set once |
 | `ALLOWED_ORIGIN` | Yes | none | Exact app origin, for example `https://chat.example.com` |
 
-Optional values (`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALLOW_SELF_PASSWORD_CHANGE`) enable optional capabilities in later milestones. When absent, those capabilities stay hidden; they are never broken buttons. None of the optional features are implemented yet.
+Optional values enable optional capabilities:
+
+| Name | Purpose |
+| --- | --- |
+| `KLIPY_API_KEY` | Enables the M7 client-direct GIF picker. This is a **public client key**, not a secret: the Worker returns it through `/api/config` as `gifClientKey` so the browser can call `api.klipy.com` directly. |
+| `ALLOW_SELF_PASSWORD_CHANGE` | Enables the self-service password change screen. Admin-issued reset works regardless. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Reserved for Web Push in M8. Not implemented yet. |
+
+When an optional value is absent, the capability stays hidden; it is never a broken button. `/api/config` returns `gifEnabled: false` and omits the provider key when `KLIPY_API_KEY` is unset, so the GIF button and picker do not render. Push is not implemented yet, so VAPID values have no effect today.
+
+Treat `KLIPY_API_KEY` as public configuration. It is visible in the browser and in `/api/config`; do not reuse a confidential key for it. Test keys are limited to 100 requests per hour. Production access is requested through the KLIPY Partner Panel.
 
 The API validates its environment at boot and refuses to serve with a clear error if a required value is missing. A half-configured Worker should not answer requests.
 
@@ -118,7 +139,7 @@ Run these from the repository root. Before `pnpm dev`, complete DEPLOY.md steps 
 
 ## Local database and seed
 
-The current milestone uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. Media uploads and downloads also need an active `[[r2_buckets]]` block with `binding = "MEDIA"` and a bucket name. For a new database and bucket:
+The current milestone uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. Media uploads and downloads also need an active `[[r2_buckets]]` block with `binding = "MEDIA"` and a bucket name. GIFs do not use R2: they are hotlinked from KLIPY and never stored by Bothy. For a new database and bucket:
 
 ```bash
 pnpm wrangler d1 create bothy
@@ -156,7 +177,7 @@ Remote seeding refuses to run without `--yes`. Never run it against an instance 
 
 ## Deploying
 
-See [DEPLOY.md](DEPLOY.md) for the fresh-clone path: local configuration, Wrangler secrets, D1 and R2 creation, migrations, the development seed, build and test, API Worker deployment, static Pages deployment, same-origin routing, and verification of `/api/health` and `/api/config`.
+See [DEPLOY.md](DEPLOY.md) for the fresh-clone path: local configuration, Wrangler secrets, D1 and R2 creation, migrations, the development seed, build and test, API Worker deployment, static Pages deployment, same-origin routing, and verification of `/api/health` and `/api/config`. An optional KLIPY client key enables the GIF picker; without it, the picker is hidden.
 
 Deployment is still a manual process. Do not expect `pnpm setup` or `pnpm deploy` scripts, which arrive in a later milestone.
 

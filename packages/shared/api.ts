@@ -1,4 +1,4 @@
-import type { KeySuite } from './config';
+import type { GifProvider, KeySuite } from './config';
 
 /**
  * Every public API error code, in contract order.
@@ -49,6 +49,12 @@ export interface PublicConfig {
   readonly serverName: string;
   readonly setupRequired: boolean;
   readonly gifEnabled: boolean;
+  /**
+   * Present only when the GIF picker is enabled. The provider key is a public
+   * client key by design; the browser calls the provider directly.
+   */
+  readonly gifProvider?: GifProvider;
+  readonly gifClientKey?: string;
   readonly pushEnabled: boolean;
   /** Present only when pushEnabled is true. */
   readonly vapidPublicKey?: string;

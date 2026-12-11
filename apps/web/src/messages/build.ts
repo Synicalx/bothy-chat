@@ -4,6 +4,7 @@ import {
   ENVELOPE_VERSION,
   parseEnvelope,
   serializeEnvelope,
+  type EnvelopeGif,
   type EnvelopeMedia,
   type MessageEnvelope,
 } from '@bothy/shared/envelope';
@@ -123,6 +124,51 @@ export function buildMediaEnvelope(input: BuildMediaEnvelopeInput): MessageEnvel
     kind: 'media',
     ...(text === undefined ? {} : { text }),
     media: input.media,
+  };
+
+  try {
+    return parseEnvelope(envelope);
+  } catch {
+    throw new MessageBuildError('invalid_envelope');
+  }
+}
+
+export interface BuildGifEnvelopeInput {
+  readonly channelId: number;
+  readonly senderId: number;
+  readonly gif: EnvelopeGif;
+  /** Optional caption. Omitted from the envelope when empty. */
+  readonly text?: string;
+  /** Defaults to `crypto.randomUUID()`. */
+  readonly id?: string;
+  /** Defaults to the current clock, ISO 8601. */
+  readonly sentAt?: string;
+}
+
+/**
+ * Builds a GIF envelope. The GIF is hotlinked from the provider, so the payload
+ * is metadata only; no bytes are encrypted or uploaded. The envelope still goes
+ * through the normal server-key encryption, so the URL is visible only to
+ * members who can decrypt the message.
+ */
+export function buildGifEnvelope(input: BuildGifEnvelopeInput): MessageEnvelope {
+  requireSafePositive(input.channelId);
+  requireSafePositive(input.senderId);
+
+  const text = input.text === undefined || input.text.length === 0 ? undefined : input.text;
+  if (text !== undefined && text.length > MAX_MESSAGE_CIPHERTEXT_BYTES) {
+    throw new MessageBuildError('text_too_long');
+  }
+
+  const envelope: MessageEnvelope = {
+    v: ENVELOPE_VERSION,
+    id: input.id ?? crypto.randomUUID(),
+    channelId: input.channelId,
+    senderId: input.senderId,
+    sentAt: input.sentAt ?? new Date().toISOString(),
+    kind: 'gif',
+    ...(text === undefined ? {} : { text }),
+    gif: input.gif,
   };
 
   try {

@@ -66,6 +66,42 @@ describe('fetchPublicConfig', () => {
     });
   });
 
+  it('accepts the client-direct GIF fields when enabled', async () => {
+    const enabled: PublicConfig = {
+      ...validConfig,
+      gifEnabled: true,
+      gifProvider: 'klipy',
+      gifClientKey: 'klipy-client-key',
+    };
+    fetchMock.mockResolvedValue(jsonResponse(enabled));
+
+    await expect(fetchPublicConfig()).resolves.toEqual(enabled);
+  });
+
+  it('rejects an enabled GIF picker without provider fields', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ ...validConfig, gifEnabled: true }),
+    );
+
+    await expect(fetchPublicConfig()).rejects.toMatchObject({
+      kind: 'invalid_response',
+    });
+  });
+
+  it('rejects GIF provider fields while the picker is disabled', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        ...validConfig,
+        gifProvider: 'klipy',
+        gifClientKey: 'klipy-client-key',
+      }),
+    );
+
+    await expect(fetchPublicConfig()).rejects.toMatchObject({
+      kind: 'invalid_response',
+    });
+  });
+
   it('keeps the API error message out of the client error', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(

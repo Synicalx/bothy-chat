@@ -7,10 +7,12 @@ import {
   type ReactNode,
 } from 'react';
 import { MAX_MESSAGE_CIPHERTEXT_BYTES } from '@bothy/shared/config';
-import type { EnvelopeMedia } from '@bothy/shared/envelope';
+import type { EnvelopeGif, EnvelopeMedia } from '@bothy/shared/envelope';
 
+import type { GifSearchResult } from '../gifs/klipy';
 import { MediaProcessingError } from '../media/process';
 import { prepareAttachment } from '../media/service';
+import { GifPicker } from './GifPicker';
 
 /**
  * The composer for one active channel.
@@ -131,6 +133,17 @@ export interface ComposerProps {
   readonly onSend: (draft: ComposerDraft) => Promise<void>;
   /** Defaults to the real media service; tests inject a fake. */
   readonly prepareMedia?: (file: File) => Promise<EnvelopeMedia>;
+  /** True only when the instance has a GIF provider configured. */
+  readonly gifEnabled: boolean;
+  /** Public client key from `/api/config`; empty when GIFs are disabled. */
+  readonly gifApiKey: string;
+  /** Sends a GIF immediately, without touching the text or attachment draft. */
+  readonly onSendGif?: (gif: EnvelopeGif) => Promise<void>;
+  /** Injectable GIF search; defaults to the real KLIPY client. */
+  readonly searchGifs?: (
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<GifSearchResult[]>;
 }
 
 export function Composer({
@@ -139,11 +152,16 @@ export function Composer({
   notice,
   onSend,
   prepareMedia = prepareAttachment,
+  gifEnabled,
+  gifApiKey,
+  onSendGif,
+  searchGifs,
 }: ComposerProps) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [gifPickerOpen, setGifPickerOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -381,6 +399,19 @@ export function Composer({
         >
           Attach
         </button>
+        {gifEnabled && onSendGif !== undefined && (
+          <button
+            type="button"
+            className="composer-gif"
+            aria-label="Open GIF picker"
+            aria-haspopup="dialog"
+            aria-expanded={gifPickerOpen}
+            onClick={() => setGifPickerOpen(true)}
+            disabled={!canSend || busy}
+          >
+            GIF
+          </button>
+        )}
         <textarea
           ref={textareaRef}
           className="composer-input"
@@ -410,6 +441,15 @@ export function Composer({
 
       {tooLong && (
         <p className="composer-note composer-too-long">Message is too long.</p>
+      )}
+
+      {gifPickerOpen && gifEnabled && onSendGif !== undefined && (
+        <GifPicker
+          apiKey={gifApiKey}
+          search={searchGifs}
+          onSelect={onSendGif}
+          onClose={() => setGifPickerOpen(false)}
+        />
       )}
     </div>
   );

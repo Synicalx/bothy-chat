@@ -1,11 +1,12 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EnvelopeMedia } from '@bothy/shared/envelope';
 import { MAX_MESSAGE_CIPHERTEXT_BYTES } from '@bothy/shared/config';
 
+import type { GifSearchResult } from '../gifs/klipy';
 import { MediaProcessingError } from '../media/process';
-import { makeEnvelopeMedia } from '../test/chat-context';
+import { makeEnvelopeGif, makeEnvelopeMedia } from '../test/chat-context';
 import { Composer } from './Composer';
 
 function setPointer(coarse: boolean): void {
@@ -71,7 +72,7 @@ describe('Composer', () => {
     const user = userEvent.setup();
     const onSend = vi.fn(async () => undefined);
 
-    render(<Composer canSend sending={false} onSend={onSend} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={onSend} />);
 
     const textarea = screen.getByLabelText('Message');
     await user.type(textarea, '  hello\nthere  ');
@@ -91,7 +92,7 @@ describe('Composer', () => {
     const user = userEvent.setup();
     const onSend = vi.fn(async () => undefined);
 
-    render(<Composer canSend sending={false} onSend={onSend} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={onSend} />);
     const textarea = screen.getByLabelText('Message');
 
     await user.type(textarea, 'hello{Enter}');
@@ -107,7 +108,7 @@ describe('Composer', () => {
     const user = userEvent.setup();
     const onSend = vi.fn(async () => undefined);
 
-    render(<Composer canSend sending={false} onSend={onSend} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={onSend} />);
     const textarea = screen.getByLabelText('Message');
 
     await user.type(textarea, 'line one');
@@ -123,7 +124,7 @@ describe('Composer', () => {
     const user = userEvent.setup();
     const onSend = vi.fn(async () => undefined);
 
-    render(<Composer canSend sending={false} onSend={onSend} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={onSend} />);
     const textarea = screen.getByLabelText('Message');
 
     await user.type(textarea, 'hello{Enter}');
@@ -137,14 +138,14 @@ describe('Composer', () => {
 
   it('disables Send when the field is empty and no media is attached', () => {
     setPointer(false);
-    render(<Composer canSend sending={false} onSend={vi.fn()} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={vi.fn()} />);
 
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
   it('refuses a message over the byte budget', () => {
     setPointer(false);
-    render(<Composer canSend sending={false} onSend={vi.fn()} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={vi.fn()} />);
 
     const textarea = screen.getByLabelText('Message');
     fireEvent.change(textarea, {
@@ -157,7 +158,7 @@ describe('Composer', () => {
 
   it('disables the field and the button when the device cannot send', () => {
     setPointer(false);
-    render(<Composer canSend={false} sending={false} onSend={vi.fn()} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend={false} sending={false} onSend={vi.fn()} />);
 
     expect(screen.getByLabelText('Message')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
@@ -171,7 +172,7 @@ describe('Composer', () => {
       throw new Error('storage failed');
     });
 
-    render(<Composer canSend sending={false} onSend={onSend} />);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={onSend} />);
     const textarea = screen.getByLabelText('Message');
 
     await user.type(textarea, 'keep me');
@@ -186,7 +187,7 @@ describe('Composer', () => {
   it('shows a quiet notice above the field', () => {
     setPointer(false);
     render(
-      <Composer
+      <Composer gifEnabled={false} gifApiKey=""
         canSend={false}
         sending={false}
         notice="Unlock this device to send messages."
@@ -208,7 +209,7 @@ describe('Composer', () => {
     const onSend = vi.fn(async () => undefined);
 
     const { container } = render(
-      <Composer
+      <Composer gifEnabled={false} gifApiKey=""
         canSend
         sending={false}
         onSend={onSend}
@@ -256,7 +257,7 @@ describe('Composer', () => {
     const onSend = vi.fn(async () => undefined);
 
     const { container } = render(
-      <Composer
+      <Composer gifEnabled={false} gifApiKey=""
         canSend
         sending={false}
         onSend={onSend}
@@ -285,7 +286,7 @@ describe('Composer', () => {
     const onSend = vi.fn(async () => undefined);
 
     const { container } = render(
-      <Composer
+      <Composer gifEnabled={false} gifApiKey=""
         canSend
         sending={false}
         onSend={onSend}
@@ -315,7 +316,7 @@ describe('Composer', () => {
     });
 
     const { container } = render(
-      <Composer
+      <Composer gifEnabled={false} gifApiKey=""
         canSend
         sending={false}
         onSend={vi.fn()}
@@ -356,7 +357,7 @@ describe('Composer', () => {
       .mockResolvedValueOnce(media);
 
     const { container } = render(
-      <Composer
+      <Composer gifEnabled={false} gifApiKey=""
         canSend
         sending={false}
         onSend={vi.fn()}
@@ -375,5 +376,129 @@ describe('Composer', () => {
     );
     expect(prepareMedia).toHaveBeenCalledTimes(2);
     expect(prepareMedia).toHaveBeenLastCalledWith(file);
+  });
+
+  it('hides the GIF button unless it is enabled and wired', () => {
+    const props = {
+      canSend: true,
+      sending: false,
+      onSend: vi.fn(),
+      gifApiKey: 'client-key',
+      onSendGif: vi.fn(async () => undefined),
+    } as const;
+
+    const { rerender } = render(
+      <Composer {...props} gifEnabled={false} />,
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Open GIF picker' }),
+    ).not.toBeInTheDocument();
+
+    rerender(<Composer {...props} gifEnabled />);
+    expect(
+      screen.getByRole('button', { name: 'Open GIF picker' }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <Composer
+        canSend
+        sending={false}
+        onSend={vi.fn()}
+        gifEnabled
+        gifApiKey="client-key"
+      />,
+    );
+    expect(
+      screen.queryByRole('button', { name: 'Open GIF picker' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('opens the picker and sends exactly one GIF without clearing the draft', async () => {
+    setPointer(false);
+    const user = userEvent.setup();
+    const results: GifSearchResult[] = [
+      {
+        id: 'hello-hi-662',
+        url: 'https://static.klipy.com/ii/example/hello.gif',
+        previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+        width: 498,
+        height: 320,
+        title: 'Hello',
+      },
+    ];
+    const searchGifs = vi.fn(async () => results);
+    const onSendGif = vi.fn(async () => undefined);
+    const onSend = vi.fn(async () => undefined);
+
+    render(
+      <Composer
+        canSend
+        sending={false}
+        onSend={onSend}
+        gifEnabled
+        gifApiKey="client-key"
+        onSendGif={onSendGif}
+        searchGifs={searchGifs}
+      />,
+    );
+
+    await user.type(screen.getByLabelText('Message'), 'draft caption');
+    await user.click(screen.getByRole('button', { name: 'Open GIF picker' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'GIF picker' });
+    expect(searchGifs).toHaveBeenCalledWith('', expect.any(AbortSignal));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Hello' }));
+
+    await waitFor(() => expect(onSendGif).toHaveBeenCalledTimes(1));
+    expect(onSendGif).toHaveBeenCalledWith(
+      makeEnvelopeGif({ width: 498, height: 320 }),
+    );
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Message')).toHaveValue('draft caption');
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: 'GIF picker' }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('keeps the picker open and shows an error when sending a GIF fails', async () => {
+    setPointer(false);
+    const user = userEvent.setup();
+    const searchGifs = vi.fn(async () => [
+      {
+        id: 'hello-hi-662',
+        url: 'https://static.klipy.com/ii/example/hello.gif',
+        previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+        width: 498,
+        height: 320,
+        title: 'Hello',
+      },
+    ]);
+    const onSendGif = vi.fn(async () => {
+      throw new Error('send failed');
+    });
+
+    render(
+      <Composer
+        canSend
+        sending={false}
+        onSend={vi.fn()}
+        gifEnabled
+        gifApiKey="client-key"
+        onSendGif={onSendGif}
+        searchGifs={searchGifs}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Open GIF picker' }));
+    const dialog = await screen.findByRole('dialog', { name: 'GIF picker' });
+    await user.click(await within(dialog).findByRole('button', { name: 'Hello' }));
+
+    expect(
+      await within(dialog).findByText("Couldn't send that GIF. Try again."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'GIF picker' })).toBeInTheDocument();
   });
 });

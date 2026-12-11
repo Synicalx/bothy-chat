@@ -13,6 +13,7 @@ import type {
   PublicConfig,
 } from '@bothy/shared';
 import { POLL_INTERVAL_HIDDEN_MS } from '@bothy/shared/config';
+import type { EnvelopeGif } from '@bothy/shared/envelope';
 
 import * as endpointsApi from '../api/endpoints';
 import {
@@ -38,7 +39,7 @@ import type {
 import { bootstrapFirstKey } from '../keys/bootstrap';
 import { KeyServiceError, type KeyService } from '../keys/service';
 import type { KeyStatus } from '../keys/types';
-import { buildMediaEnvelope, buildTextEnvelope } from '../messages/build';
+import { buildGifEnvelope, buildMediaEnvelope, buildTextEnvelope } from '../messages/build';
 import { removeOutboxItem } from '../messages/outbox';
 import { OutboxSender, type OutboxState } from '../messages/sender';
 import {
@@ -690,6 +691,21 @@ export function ChannelShell({
     [selectedId, transport, account.id],
   );
 
+  const handleSendGif = useCallback(
+    async (gif: EnvelopeGif): Promise<void> => {
+      if (selectedId === null || transport === null) {
+        throw new Error('No active channel');
+      }
+      const envelope = buildGifEnvelope({
+        channelId: selectedId,
+        senderId: account.id,
+        gif,
+      });
+      await transport.send(envelope);
+    },
+    [selectedId, transport, account.id],
+  );
+
   const handleRetry = useCallback(
     (id: string): void => {
       if (sender === null) {
@@ -764,6 +780,9 @@ export function ChannelShell({
             drawerOpen={drawerOpen}
             onOpenDrawer={() => setDrawerOpen(true)}
             onSend={handleSend}
+            gifEnabled={config.gifEnabled}
+            gifApiKey={config.gifClientKey ?? ''}
+            onSendGif={handleSendGif}
             onRetry={handleRetry}
             onRemove={handleRemove}
             menuButtonRef={menuButtonRef}

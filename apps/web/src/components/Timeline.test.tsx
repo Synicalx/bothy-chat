@@ -5,6 +5,7 @@ import type { EnvelopeMedia } from '@bothy/shared/envelope';
 
 import { MediaLoadError } from '../media/cache';
 import {
+  makeEnvelopeGif,
   makeEnvelopeMedia,
   makeMessage,
   makeOutboxItem,
@@ -597,5 +598,87 @@ describe('Timeline', () => {
 
     expect(screen.queryByText('other channel')).not.toBeInTheDocument();
     expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
+  });
+
+  it('renders a GIF message with its caption', () => {
+    const gif = makeEnvelopeGif({ title: 'Hello', width: 498, height: 320 });
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 8,
+            senderId: 2,
+            kind: 'gif',
+            text: 'a caption',
+            media: null,
+            gif,
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+      />,
+    );
+
+    const image = screen.getByAltText('Hello');
+    expect(image).toHaveAttribute('src', gif.url);
+    expect(image).toHaveAttribute('width', '498');
+    expect(screen.getByText('a caption')).toBeInTheDocument();
+  });
+
+  it('renders a pending GIF outbox row', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        outboxItems={[
+          makeOutboxItem({
+            channelId: 1,
+            senderId: 1,
+            gif: makeEnvelopeGif({ title: 'Queued GIF' }),
+            text: 'queued caption',
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByAltText('Queued GIF')).toHaveAttribute(
+      'src',
+      makeEnvelopeGif().url,
+    );
+    expect(screen.getByText('queued caption')).toBeInTheDocument();
+    expect(screen.getByText('Sending…')).toBeInTheDocument();
+  });
+
+  it('shows the unavailable fallback for an off-allowlist GIF URL', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 9,
+            senderId: 2,
+            kind: 'gif',
+            text: null,
+            media: null,
+            gif: makeEnvelopeGif({
+              title: 'Bad',
+              url: 'https://evil.example/full.gif',
+              previewUrl: 'https://evil.example/preview.webp',
+            }),
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: 'GIF unavailable' })).toBeInTheDocument();
   });
 });

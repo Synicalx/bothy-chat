@@ -116,6 +116,7 @@ describe('server key cache', () => {
       kind: 'text',
       text: 'hello',
       media: null,
+      gif: null,
       status: 'sent',
     };
 

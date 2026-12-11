@@ -1,8 +1,10 @@
-# Deploying Bothy (M6 encrypted media)
+# Deploying Bothy (M7 GIF picker)
 
-This is the fresh-clone deployment path for the **M6 encrypted media** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database and R2 bucket, applies the initial schema, and optionally loads the development seed.
+This is the fresh-clone deployment path for the **M7 GIF picker** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database and R2 bucket, applies the initial schema, and optionally loads the development seed.
 
-M6 is a working text and inline-media chat server. The Worker has the auth, invite, reset, key-delivery, channels, sync, message-send, and media-upload/download API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, a working composer with a plaintext outbox, retry, and rotation recovery, and encrypted inline images and video. GIFs, push, retention, and the admin invite/member UI are later milestones.
+M6 encrypted media is complete. It is a working text and inline-media chat server. The Worker has the auth, invite, reset, key-delivery, channels, sync, message-send, and media-upload/download API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, a working composer with a plaintext outbox, retry, and rotation recovery, and encrypted inline images and video. M7 adds a client-direct KLIPY GIF picker, implemented and covered by tests. Push, retention, and the admin invite/member UI are later milestones.
+
+GIFs are a deliberate privacy exception. The browser calls `api.klipy.com` directly for search and loads GIF media directly from KLIPY's static hosts. The Worker never proxies, caches, downloads, re-uploads, encrypts, or stores GIF media on R2. KLIPY sees each member's IP address and their search and GIF requests, and recipients contact KLIPY directly when rendering a GIF. Uploaded images and video remain end-to-end encrypted.
 
 All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist yet; they are a later milestone. Do not invent or substitute undocumented scripts.
 
@@ -14,6 +16,7 @@ All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts de
 - A Cloudflare zone and a hostname for the instance. Examples use `chat.example.com`; replace it everywhere with your own.
 - A D1 database. The free tier is enough.
 - An R2 bucket for encrypted media blobs. The free tier is enough.
+- Optional: a KLIPY API key for the GIF picker. Test keys allow 100 requests per hour; request production access through the KLIPY Partner Panel.
 - No global Wrangler install is required. Commands below use the Wrangler dependency through pnpm.
 
 ## 1. Clone and install
@@ -161,13 +164,24 @@ The API validates required environment values at boot and fails with a clear mes
 
 ### Optional capabilities
 
-`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them yet. When those features are implemented:
+`KLIPY_API_KEY` enables the M7 GIF picker. `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are reserved for Web Push in M8 and do nothing yet.
 
-- Without `TENOR_API_KEY`, the GIF picker stays hidden.
-- Without both VAPID keys, push stays hidden.
+To enable GIFs, get a key from KLIPY. Test keys allow 100 requests per hour; request production access through the KLIPY Partner Panel. Set it from the repository root:
+
+```bash
+pnpm wrangler secret put KLIPY_API_KEY
+```
+
+For local development, put the same name in the ignored `.dev.vars` instead.
+
+`KLIPY_API_KEY` is a **public client key**, not a confidential secret. The Worker returns it to the browser through `GET /api/config` as `gifClientKey` so the client can call `api.klipy.com` directly. Because it is public, a `[vars]` entry is also acceptable; the example uses `wrangler secret put` to keep the value out of the ignored `wrangler.toml`. Do not reuse a confidential key for it.
+
+- Without `KLIPY_API_KEY`, `/api/config` reports `gifEnabled: false`, omits `gifProvider` and `gifClientKey`, and the GIF button and picker do not render.
+- With a key, the picker uses "Search KLIPY" as the placeholder and displays "Powered by KLIPY" attribution, as KLIPY requires.
+- Without both VAPID keys, push stays hidden. Push is not implemented yet, so do not set VAPID values for M7.
 - Absence is a clean degradation, not an error.
 
-`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists yet.
+There is no server-side GIF route, proxy, or cache. Do not add a `/api/gifs/*` route or upload GIF media to R2. GIF URLs in message envelopes are accepted only from KLIPY's media hosts.
 
 ## 5. Typecheck, test, and build
 
@@ -272,7 +286,7 @@ Check config:
 curl -sS https://chat.example.com/api/config
 ```
 
-Expected: HTTP 200 with JSON containing the `SERVER_NAME` you configured (for example `"serverName":"Chat"`) and capability flags. `/api/config` exposes only public branding and capability information, never secrets.
+Expected: HTTP 200 with JSON containing the `SERVER_NAME` you configured (for example `"serverName":"Chat"`) and capability flags. `/api/config` exposes only public branding and capability information, never secrets. With `KLIPY_API_KEY` set, it also returns `"gifEnabled":true`, `"gifProvider":"klipy"`, and the public `"gifClientKey"`. The client key is visible to every browser by design; it is not a server secret.
 
 Also confirm the static app loads at the bare origin:
 
@@ -293,7 +307,7 @@ Expected: HTTP 200 and an HTML response from Pages.
 
 A second member needs an invite. The invite API exists, but the admin invite UI arrives with the later admin screens. Until then, create an invite with `POST /api/invites` and a fresh `X-TOTP-Code` header, then open the returned `/join#<code>` link. The new member waits on the waiting screen until an open member with the key lets them in.
 
-Text and encrypted media messaging work in M6. GIF search arrives in M7. A media blob missing from R2, or purged later by retention, renders an "expired" placeholder while the message text stays visible.
+Text and encrypted media messaging work in M6. M7 adds a client-direct GIF picker when `KLIPY_API_KEY` is set. GIFs are hotlinked from KLIPY, not stored or end-to-end encrypted by Bothy, and every member's browser contacts KLIPY directly to display them. With no key, the GIF button stays hidden. A media blob missing from R2, or purged later by retention, renders an "expired" placeholder while the message text stays visible.
 
 ## Troubleshooting
 
@@ -311,6 +325,9 @@ Text and encrypted media messaging work in M6. GIF search arrives in M7. A media
 | Login says the code is wrong right after setup or join | The setup or join flow consumed that TOTP step | Wait for the next code and try again |
 | The waiting screen never clears | No open member with a server key is granting access | Ask an existing member to open the app |
 | The app asks to unlock after a reload | This device no longer holds the opened server key | Enter the password; TOTP is not needed while the session is valid |
+| The GIF button or picker never appears | `KLIPY_API_KEY` is not set on the deployed Worker, or the Worker was not redeployed after setting it | Set the value with `wrangler secret put`, redeploy, and confirm `/api/config` returns `"gifEnabled":true` |
+| GIF search stops working after some requests | A KLIPY test key is limited to 100 requests per hour | Request production access through the KLIPY Partner Panel, or use a production key |
+| GIFs fail to render while text still works | The browser cannot reach KLIPY's media hosts, or the provider removed the GIF | Check the network; GIFs are hotlinked and are not cached or re-hosted by Bothy |
 | `pnpm install --frozen-lockfile` fails in CI | `pnpm-lock.yaml` is missing or out of date | Run `pnpm install` locally and commit the lockfile |
 
 ## Secret handling
@@ -320,10 +337,13 @@ Text and encrypted media messaging work in M6. GIF search arrives in M7. A media
 - Never print secret values in deployment output, screenshots, issues, or documentation.
 - CI has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
 - If a secret leaks, treat the instance as compromised: rotate it, redeploy, and review access. `TOTP_ENC_KEY` is special; changing it requires a planned re-encryption migration.
+- `KLIPY_API_KEY` is the exception to the usual secret rule: it is a public client key served through `/api/config`. Rotating it only breaks GIF search until the new value is deployed; it cannot expose messages or accounts.
 - The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
 
-## After M6
+## After M7
 
-M6 adds encrypted media on top of the M2 auth, M3 keys, M4 channels, and M5 messaging work: client-side downscaling and thumbnails, per-file XChaCha20-Poly1305 encryption, `POST /api/media` and `GET /api/media/:id` on R2, inline image/video rendering, over-cap handling, and the expired-media placeholder.
+M7 adds a client-direct KLIPY GIF picker on top of the M6 encrypted text and media work. Search and trending requests go from the browser to `api.klipy.com` with the public client key from `/api/config`; the chosen GIF is carried in the normally encrypted message envelope as `kind: "gif"` metadata. Recipients load the GIF directly from KLIPY's static hosts. There is no server proxy, cache, download, re-upload, encryption, or R2 row for GIF media.
 
-Later milestones add GIF search (M7), the PWA and push (M8), hardening and retention (M9), and the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, encrypted text and media messages you can send and receive, and no server-side plaintext or media access.
+M6 remains the encrypted attachment path: client-side downscaling and thumbnails, per-file XChaCha20-Poly1305 encryption, `POST /api/media` and `GET /api/media/:id` on R2, inline image/video rendering, over-cap handling, and the expired-media placeholder.
+
+Later milestones add the PWA and push (M8), hardening and retention (M9), and the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, encrypted text and media messages you can send and receive, an optional client-direct GIF picker, and no server-side plaintext or media access. GIFs are the one exception to end-to-end attachment privacy: KLIPY sees member IPs and GIF requests, and GIF media is not stored by Bothy.

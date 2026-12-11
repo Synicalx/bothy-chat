@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { MAX_MESSAGE_CIPHERTEXT_BYTES } from './config';
+import { GIF_MEDIA_HOSTS, GIF_PROVIDER, MAX_MESSAGE_CIPHERTEXT_BYTES } from './config';
 import { base64ToBytes } from './crypto/encoding';
 
 /**
@@ -11,7 +11,7 @@ import { base64ToBytes } from './crypto/encoding';
 
 export const ENVELOPE_VERSION = 1;
 
-export type EnvelopeKind = 'text' | 'media';
+export type EnvelopeKind = 'text' | 'media' | 'gif';
 
 export interface EnvelopeThumb {
   id: string;
@@ -32,6 +32,22 @@ export interface EnvelopeMedia {
   thumb?: EnvelopeThumb | null;
 }
 
+/**
+ * A GIF selected from the client-direct provider picker. The media is hotlinked
+ * from the provider, not encrypted or stored by Bothy. Only the provider's
+ * media hosts are accepted, so a crafted envelope cannot point an `<img>` at an
+ * arbitrary origin.
+ */
+export interface EnvelopeGif {
+  provider: typeof GIF_PROVIDER;
+  id: string;
+  url: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+  title?: string;
+}
+
 export interface MessageEnvelope {
   v: 1;
   id: string;
@@ -41,6 +57,7 @@ export interface MessageEnvelope {
   kind: EnvelopeKind;
   text?: string;
   media?: EnvelopeMedia | null;
+  gif?: EnvelopeGif | null;
 }
 
 const SAFE_MAX = Number.MAX_SAFE_INTEGER;
@@ -79,6 +96,36 @@ const mediaSchema = z.strictObject({
   thumb: thumbSchema.nullable().optional(),
 });
 
+function isProviderMediaUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      GIF_MEDIA_HOSTS.some((host) => host === url.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
+const providerUrlSchema = z
+  .string()
+  .min(1)
+  .max(2_048)
+  .refine(isProviderMediaUrl, {
+    message: 'GIF URLs must use an https KLIPY media host',
+  });
+
+const gifSchema = z.strictObject({
+  provider: z.literal(GIF_PROVIDER),
+  id: z.string().min(1).max(200),
+  url: providerUrlSchema,
+  previewUrl: providerUrlSchema,
+  width: nonNegativeSchema,
+  height: nonNegativeSchema,
+  title: z.string().max(200).optional(),
+});
+
 const envelopeSchema = z
   .strictObject({
     v: z.literal(ENVELOPE_VERSION),
@@ -86,9 +133,10 @@ const envelopeSchema = z
     channelId: positiveIdSchema,
     senderId: positiveIdSchema,
     sentAt: z.string().regex(ISO_STRING, 'sentAt must be an ISO 8601 timestamp'),
-    kind: z.enum(['text', 'media']),
+    kind: z.enum(['text', 'media', 'gif']),
     text: z.string().max(MAX_MESSAGE_CIPHERTEXT_BYTES).optional(),
     media: mediaSchema.nullable().optional(),
+    gif: gifSchema.nullable().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.kind === 'text' && value.text === undefined) {
@@ -103,6 +151,30 @@ const envelopeSchema = z
         code: 'custom',
         path: ['media'],
         message: 'Media envelopes require media',
+      });
+    }
+    if (value.kind === 'gif' && (value.gif === undefined || value.gif === null)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['gif'],
+        message: 'GIF envelopes require gif',
+      });
+    }
+
+    // A message carries exactly one payload kind. Null is allowed for the
+    // fields a kind does not use, but a populated value is not.
+    if (value.kind !== 'media' && value.media !== undefined && value.media !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['media'],
+        message: 'Only media envelopes may include media',
+      });
+    }
+    if (value.kind !== 'gif' && value.gif !== undefined && value.gif !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['gif'],
+        message: 'Only GIF envelopes may include gif',
       });
     }
   });
@@ -137,6 +209,18 @@ function serializeMedia(media: EnvelopeMedia): EnvelopeMedia {
   };
 }
 
+function serializeGif(gif: EnvelopeGif): EnvelopeGif {
+  return {
+    provider: gif.provider,
+    id: gif.id,
+    url: gif.url,
+    previewUrl: gif.previewUrl,
+    width: gif.width,
+    height: gif.height,
+    ...(gif.title === undefined ? {} : { title: gif.title }),
+  };
+}
+
 /** Stable key order, so a parsed envelope always serializes byte for byte. */
 export function serializeEnvelope(envelope: MessageEnvelope): string {
   const ordered = {
@@ -150,6 +234,9 @@ export function serializeEnvelope(envelope: MessageEnvelope): string {
     ...(envelope.media === undefined
       ? {}
       : { media: envelope.media === null ? null : serializeMedia(envelope.media) }),
+    ...(envelope.gif === undefined
+      ? {}
+      : { gif: envelope.gif === null ? null : serializeGif(envelope.gif) }),
   };
   return JSON.stringify(ordered);
 }

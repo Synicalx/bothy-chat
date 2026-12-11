@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { MAX_MESSAGE_CIPHERTEXT_BYTES } from './config';
 import { bytesToBase64, randomBytes } from './crypto/encoding';
-import type { EnvelopeMedia, EnvelopeThumb, MessageEnvelope } from './envelope';
+import type {
+  EnvelopeGif,
+  EnvelopeMedia,
+  EnvelopeThumb,
+  MessageEnvelope,
+} from './envelope';
 import { parseEnvelope, serializeEnvelope } from './envelope';
 
 const ID = 'b3f1c0de-0000-4000-8000-000000000000';
@@ -47,6 +52,18 @@ function media(): EnvelopeMedia {
   };
 }
 
+function gif(): EnvelopeGif {
+  return {
+    provider: 'klipy',
+    id: 'hello-hi-662',
+    url: 'https://static.klipy.com/ii/example/hello.gif',
+    previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+    width: 498,
+    height: 498,
+    title: 'Hello',
+  };
+}
+
 describe('message envelope', () => {
   it('round trips a text envelope byte for byte', () => {
     const envelope = textEnvelope();
@@ -83,6 +100,23 @@ describe('message envelope', () => {
       media: media(),
     };
     expect(parseEnvelope(JSON.parse(serializeEnvelope(envelope)))).toEqual(envelope);
+  });
+
+  it('round trips a client-direct GIF envelope', () => {
+    const envelope: MessageEnvelope = {
+      ...textEnvelope(),
+      kind: 'gif',
+      text: undefined,
+      media: undefined,
+      gif: gif(),
+    };
+    delete envelope.text;
+    delete envelope.media;
+    const serialized = serializeEnvelope(envelope);
+
+    const parsed = parseEnvelope(JSON.parse(serialized));
+    expect(parsed).toEqual(envelope);
+    expect(serializeEnvelope(parsed)).toBe(serialized);
   });
 
   it('does not compare channel or sender against any row', () => {
@@ -142,8 +176,56 @@ describe('message envelope', () => {
   });
 
   it('rejects an unknown kind and a wrong version', () => {
-    expect(() => parseEnvelope({ ...textEnvelope(), kind: 'gif' })).toThrow();
+    expect(() => parseEnvelope({ ...textEnvelope(), kind: 'sticker' })).toThrow();
     expect(() => parseEnvelope({ ...textEnvelope(), v: 2 })).toThrow();
+  });
+
+  it('rejects a GIF URL outside the provider media hosts', () => {
+    for (const url of [
+      'https://evil.example.com/gif.gif',
+      'http://static.klipy.com/gif.gif',
+      'javascript:alert(1)',
+      'https://static.klipy.com.evil.example/gif.gif',
+    ]) {
+      expect(() =>
+        parseEnvelope({
+          ...textEnvelope(),
+          kind: 'gif',
+          text: undefined,
+          gif: { ...gif(), url },
+        }),
+      ).toThrow();
+    }
+  });
+
+  it('carries exactly one payload kind', () => {
+    expect(() =>
+      parseEnvelope({
+        ...textEnvelope(),
+        kind: 'gif',
+        text: undefined,
+        media: media(),
+        gif: gif(),
+      }),
+    ).toThrow();
+
+    expect(() =>
+      parseEnvelope({
+        ...textEnvelope(),
+        kind: 'media',
+        media: media(),
+        gif: gif(),
+      }),
+    ).toThrow();
+
+    expect(() =>
+      parseEnvelope({
+        ...textEnvelope(),
+        kind: 'gif',
+        text: undefined,
+        gif: null,
+      }),
+    ).toThrow();
   });
 
   it('requires text for text envelopes and media for media envelopes', () => {

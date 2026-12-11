@@ -54,6 +54,7 @@ export async function decryptSyncMessage(
       kind: envelope.kind,
       text: envelope.text ?? null,
       media: envelope.media ?? null,
+      gif: envelope.gif ?? null,
       status: 'sent',
     };
   } catch {
@@ -74,6 +75,7 @@ function placeholder(row: SyncMessage): StoredMessage {
     kind: 'text',
     text: '',
     media: null,
+    gif: null,
     status: 'sent',
     decryptFailed: true,
   };

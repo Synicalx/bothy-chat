@@ -1,7 +1,8 @@
 import type { ReactNode, RefObject } from 'react';
-import type { EnvelopeMedia } from '@bothy/shared/envelope';
+import type { EnvelopeGif, EnvelopeMedia } from '@bothy/shared/envelope';
 
 import type { StoredChannel, StoredMessage, StoredOutboxItem } from '../db/idb';
+import type { GifSearchResult } from '../gifs/klipy';
 import type { SyncError } from '../sync/service';
 import { Composer, type ComposerDraft } from './Composer';
 import { MenuButton } from './Drawer';
@@ -25,6 +26,13 @@ interface ChannelViewProps {
   readonly onSend: (draft: ComposerDraft) => Promise<void>;
   /** Injectable media preparer; defaults to the real processing service. */
   readonly prepareMedia?: (file: File) => Promise<EnvelopeMedia>;
+  readonly gifEnabled: boolean;
+  readonly gifApiKey: string;
+  readonly onSendGif?: (gif: EnvelopeGif) => Promise<void>;
+  readonly searchGifs?: (
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<GifSearchResult[]>;
   readonly onRetry: (id: string) => void;
   readonly onRemove: (id: string) => void;
   readonly menuButtonRef: RefObject<HTMLButtonElement | null>;
@@ -47,6 +55,10 @@ export function ChannelView({
   onOpenDrawer,
   onSend,
   prepareMedia,
+  gifEnabled,
+  gifApiKey,
+  onSendGif,
+  searchGifs,
   onRetry,
   onRemove,
   menuButtonRef,
@@ -96,6 +108,10 @@ export function ChannelView({
           notice={sendNotice}
           onSend={onSend}
           prepareMedia={prepareMedia}
+          gifEnabled={gifEnabled}
+          gifApiKey={gifApiKey}
+          onSendGif={onSendGif}
+          searchGifs={searchGifs}
         />
       )}
     </section>

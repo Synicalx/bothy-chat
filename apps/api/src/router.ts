@@ -1,5 +1,6 @@
 import type { HealthResponse, PublicConfig } from '@bothy/shared';
 import {
+  GIF_PROVIDER,
   KEY_SUITE,
   MAX_JSON_BODY_BYTES,
   RATE_LIMITS,
@@ -266,12 +267,16 @@ async function handleConfig(ctx: AuthContext): Promise<Response> {
     return limited;
   }
 
-  // M2: setupRequired comes from D1. GIF search and push stay absent until
-  // M7/M8; never advertise a capability this build cannot serve.
+  // M2: setupRequired comes from D1. Push stays absent until M8; never
+  // advertise a capability this build cannot serve. M7's GIF picker is
+  // client-direct, so its public key is intentionally exposed here.
   const config: PublicConfig = {
     serverName: ctx.config.serverName,
     setupRequired: (await countAccounts(ctx.db)) === 0,
-    gifEnabled: false,
+    gifEnabled: ctx.config.gifEnabled,
+    ...(ctx.config.gifEnabled && ctx.config.klipyApiKey !== null
+      ? { gifProvider: GIF_PROVIDER, gifClientKey: ctx.config.klipyApiKey }
+      : {}),
     pushEnabled: false,
     selfPasswordChangeEnabled: ctx.config.allowSelfPasswordChange,
     keySuite: KEY_SUITE,

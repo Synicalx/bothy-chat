@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   createChannel: vi.fn(),
   patchChannel: vi.fn(),
   removeOutboxItem: vi.fn(),
+  searchGifs: vi.fn(),
 }));
 
 vi.mock('../messages/store', () => ({
@@ -38,6 +39,11 @@ vi.mock('../messages/store', () => ({
 vi.mock('../messages/outbox', () => ({
   removeOutboxItem: mocks.removeOutboxItem,
 }));
+
+vi.mock('../gifs/klipy', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../gifs/klipy')>();
+  return { ...actual, searchGifs: mocks.searchGifs };
+});
 
 vi.mock('../api/endpoints', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api/endpoints')>();
@@ -113,6 +119,7 @@ beforeEach(() => {
   mocks.createChannel.mockResolvedValue({ id: 9, name: 'new' });
   mocks.patchChannel.mockResolvedValue(undefined);
   mocks.removeOutboxItem.mockResolvedValue(undefined);
+  mocks.searchGifs.mockResolvedValue([]);
   window.history.replaceState(null, '', '/chat');
 });
 
@@ -340,8 +347,99 @@ describe('ChannelShell sending', () => {
     );
   });
 
-  it('shows only the selected channel outbox rows', () => {
+  it('sends exactly one GIF envelope through the transport', async () => {
     window.history.replaceState(null, '', '/channels/2');
+    const user = userEvent.setup();
+    mocks.searchGifs.mockResolvedValue([
+      {
+        id: 'hello-hi-662',
+        url: 'https://static.klipy.com/ii/example/hello.gif',
+        previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+        width: 498,
+        height: 320,
+        title: 'Hello',
+      },
+    ]);
+
+    const { transport } = renderShell({
+      config: {
+        ...testConfig,
+        gifEnabled: true,
+        gifProvider: 'klipy',
+        gifClientKey: 'client-key',
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Open GIF picker' }));
+    const dialog = await screen.findByRole('dialog', { name: 'GIF picker' });
+    await user.click(await within(dialog).findByRole('button', { name: 'Hello' }));
+
+    await waitFor(() => expect(transport.send).toHaveBeenCalledTimes(1));
+    expect(transport.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channelId: 2,
+        senderId: 1,
+        kind: 'gif',
+        gif: {
+          provider: 'klipy',
+          id: 'hello-hi-662',
+          url: 'https://static.klipy.com/ii/example/hello.gif',
+          previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+          width: 498,
+          height: 320,
+          title: 'Hello',
+        },
+      }),
+    );
+  });
+
+  it('hides the GIF button when the instance has no provider', () => {
+    window.history.replaceState(null, '', '/channels/2');
+    renderShell();
+
+    expect(
+      screen.queryByRole('button', { name: 'Open GIF picker' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a safe error when a GIF send fails', async () => {
+    window.history.replaceState(null, '', '/channels/2');
+    const user = userEvent.setup();
+    mocks.searchGifs.mockResolvedValue([
+      {
+        id: 'hello-hi-662',
+        url: 'https://static.klipy.com/ii/example/hello.gif',
+        previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+        width: 498,
+        height: 320,
+        title: 'Hello',
+      },
+    ]);
+
+    renderShell({
+      config: {
+        ...testConfig,
+        gifEnabled: true,
+        gifProvider: 'klipy',
+        gifClientKey: 'client-key',
+      },
+      transport: {
+        send: vi.fn(async () => {
+          throw new Error('transport down');
+        }),
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Open GIF picker' }));
+    const dialog = await screen.findByRole('dialog', { name: 'GIF picker' });
+    await user.click(await within(dialog).findByRole('button', { name: 'Hello' }));
+
+    expect(
+      await within(dialog).findByText("Couldn't send that GIF. Try again."),
+    ).toBeInTheDocument();
+  });
+
+  it('shows only the selected channel outbox rows', () => {    window.history.replaceState(null, '', '/channels/2');
     renderShell({
       outbox: makeOutboxState({
         items: [

@@ -46,6 +46,7 @@ function message(
     kind: 'text',
     text: `message ${seq}`,
     media: null,
+    gif: null,
     status: 'sent',
     ...overrides,
   };
@@ -182,6 +183,29 @@ describe('message store', () => {
 
     const stored = await getMessagesForChannel(1);
     expect(stored[0]?.decryptFailed).toBe(true);
+  });
+
+  it('reads a pre-GIF row with gif normalized to null', async () => {
+    const database = await openBothyDb();
+    try {
+      await database.put('messages', {
+        seq: 1,
+        id: '00000000-0000-4000-8000-000000000001',
+        channelId: 1,
+        senderId: 1,
+        keyVersion: 1,
+        sentAt: '2026-12-11T09:00:00.000Z',
+        kind: 'text',
+        text: 'old row',
+        media: null,
+        status: 'sent',
+      } as unknown as StoredMessage);
+    } finally {
+      database.close();
+    }
+
+    const stored = await getMessagesForChannel(1);
+    expect(stored[0]?.gif).toBeNull();
   });
 
   it('persists the sync cursor, config version, and last channel', async () => {

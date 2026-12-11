@@ -391,6 +391,7 @@ export class OutboxSender {
       kind: item.envelope.kind,
       text: item.envelope.text ?? null,
       media: item.envelope.media ?? null,
+      gif: item.envelope.gif ?? null,
       status: 'sent',
     };
 

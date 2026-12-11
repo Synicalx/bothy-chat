@@ -1,4 +1,9 @@
-import type { EnvelopeKind, EnvelopeMedia, MessageEnvelope } from '@bothy/shared/envelope';
+import type {
+  EnvelopeGif,
+  EnvelopeKind,
+  EnvelopeMedia,
+  MessageEnvelope,
+} from '@bothy/shared/envelope';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 /**
@@ -37,6 +42,8 @@ export interface StoredMessage {
   readonly kind: EnvelopeKind;
   readonly text: string | null;
   readonly media: EnvelopeMedia | null;
+  /** Provider-hosted GIF metadata; never encrypted or stored on R2. */
+  readonly gif: EnvelopeGif | null;
   readonly status: MessageStatus;
   /**
    * Set when the row could not be opened with a locally held server key (or

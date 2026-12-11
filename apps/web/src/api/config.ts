@@ -1,5 +1,5 @@
 import type { PublicConfig } from '@bothy/shared';
-import { KEY_SUITE } from '@bothy/shared/config';
+import { GIF_PROVIDER, KEY_SUITE } from '@bothy/shared/config';
 import { z } from 'zod';
 import { ApiClientError, getJson } from './transport';
 
@@ -12,11 +12,19 @@ export const publicConfigSchema = z
     serverName: z.string().min(1),
     setupRequired: z.boolean(),
     gifEnabled: z.boolean(),
+    gifProvider: z.literal(GIF_PROVIDER).optional(),
+    gifClientKey: z.string().min(1).optional(),
     pushEnabled: z.boolean(),
     vapidPublicKey: z.string().min(1).optional(),
     selfPasswordChangeEnabled: z.boolean(),
     keySuite: z.literal(KEY_SUITE),
   })
+  .refine(
+    (config) =>
+      config.gifEnabled ===
+      (config.gifProvider !== undefined && config.gifClientKey !== undefined),
+    'gifProvider and gifClientKey must be present exactly when GIFs are enabled',
+  )
   .refine(
     (config) => config.pushEnabled === (config.vapidPublicKey !== undefined),
     'vapidPublicKey must be present exactly when push is enabled',

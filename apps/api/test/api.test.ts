@@ -56,18 +56,29 @@ describe('GET /api/config', () => {
     expect(body.selfPasswordChangeEnabled).toBe(true);
   });
 
-  it('does not advertise unimplemented optional capabilities in M1', async () => {
+  it('exposes the client-direct GIF key only when configured', async () => {
     const body = await readConfig(
       makeEnv({
-        TENOR_API_KEY: 'tenor-test-key',
+        KLIPY_API_KEY: 'klipy-test-key',
         VAPID_PUBLIC_KEY: 'vapid-public-key',
         VAPID_PRIVATE_KEY: 'vapid-private-key',
       }),
     );
 
-    expect(body.gifEnabled).toBe(false);
+    expect(body.gifEnabled).toBe(true);
+    expect(body.gifProvider).toBe('klipy');
+    expect(body.gifClientKey).toBe('klipy-test-key');
+    // Push remains unimplemented in M7.
     expect(body.pushEnabled).toBe(false);
     expect(Object.hasOwn(body, 'vapidPublicKey')).toBe(false);
+  });
+
+  it('omits the GIF key and does not advertise the picker when unset', async () => {
+    const body = await readConfig();
+
+    expect(body.gifEnabled).toBe(false);
+    expect(Object.hasOwn(body, 'gifProvider')).toBe(false);
+    expect(Object.hasOwn(body, 'gifClientKey')).toBe(false);
   });
 
   it('parses ALLOW_SELF_PASSWORD_CHANGE explicitly', async () => {
@@ -101,7 +112,6 @@ describe('GET /api/config', () => {
 
   it('never exposes secrets, instance slug, or the allowed origin', async () => {
     const setupSecret = 'setup-secret-value';
-    const tenorSecret = 'tenor-secret-value';
     const vapidPrivateSecret = 'vapid-private-secret';
     const instanceSlugSecret = 'instance-slug-secret';
 
@@ -110,7 +120,6 @@ describe('GET /api/config', () => {
       INSTANCE_SLUG: instanceSlugSecret,
       SETUP_TOKEN: setupSecret,
       TOTP_ENC_KEY: TEST_TOTP_ENC_KEY,
-      TENOR_API_KEY: tenorSecret,
       VAPID_PRIVATE_KEY: vapidPrivateSecret,
     });
 
@@ -120,7 +129,6 @@ describe('GET /api/config', () => {
     for (const secret of [
       setupSecret,
       TEST_TOTP_ENC_KEY,
-      tenorSecret,
       vapidPrivateSecret,
       instanceSlugSecret,
     ]) {
@@ -129,7 +137,6 @@ describe('GET /api/config', () => {
     for (const key of [
       'SETUP_TOKEN',
       'TOTP_ENC_KEY',
-      'TENOR_API_KEY',
       'VAPID_PRIVATE_KEY',
       'INSTANCE_SLUG',
       'ALLOWED_ORIGIN',
@@ -263,6 +270,15 @@ describe('routing', () => {
         error: { code: 'not_found', message: 'Not found' },
       });
     }
+  });
+
+  it('has no server-side GIF search proxy', async () => {
+    const response = await requestApi('/api/gifs/search?q=cat');
+
+    expect(response.status).toBe(404);
+    expect(await readJson<ApiErrorResponse>(response)).toEqual({
+      error: { code: 'not_found', message: 'Not found' },
+    });
   });
 });
 

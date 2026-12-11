@@ -38,6 +38,10 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
 
+function isOptionalRecord(value: unknown): boolean {
+  return value === undefined || value === null || isRecord(value);
+}
+
 function toStoredChannel(value: unknown): StoredChannel | null {
   if (!isRecord(value)) {
     return null;
@@ -81,15 +85,22 @@ function toStoredMessage(value: unknown): StoredMessage | null {
     !isSafePositive(value.senderId) ||
     !isSafePositive(value.keyVersion) ||
     typeof value.sentAt !== 'string' ||
-    (value.kind !== 'text' && value.kind !== 'media') ||
+    (value.kind !== 'text' && value.kind !== 'media' && value.kind !== 'gif') ||
     !isNullableString(value.text) ||
     !(value.media === null || isRecord(value.media)) ||
+    !isOptionalRecord(value.gif) ||
     (value.status !== 'sent' && value.status !== 'pending') ||
     (value.decryptFailed !== undefined && typeof value.decryptFailed !== 'boolean')
   ) {
     return null;
   }
-  return value as unknown as StoredMessage;
+  return {
+    ...(value as unknown as StoredMessage),
+    // Rows written before the GIF field existed must read back as `null`, not
+    // `undefined`, so timeline predicates can rely on the declared type.
+    media: (value.media ?? null) as StoredMessage['media'],
+    gif: (value.gif ?? null) as StoredMessage['gif'],
+  };
 }
 
 function toReadState(value: unknown): StoredReadState | null {

@@ -1,5 +1,5 @@
 import { createRef, type ComponentProps } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -26,6 +26,8 @@ function renderView(overrides: Partial<ComponentProps<typeof ChannelView>> = {})
     drawerOpen: false,
     onOpenDrawer: vi.fn(),
     onSend: vi.fn(async () => undefined),
+    gifEnabled: false,
+    gifApiKey: '',
     onRetry: vi.fn(),
     onRemove: vi.fn(),
     menuButtonRef: createRef<HTMLButtonElement>(),
@@ -121,5 +123,41 @@ describe('ChannelView', () => {
       screen.getByText('Unlock this device to send messages.'),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Message')).toBeDisabled();
+  });
+
+  it('hides the GIF picker when the instance has no provider', () => {
+    renderView();
+    expect(
+      screen.queryByRole('button', { name: 'Open GIF picker' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('passes GIF props through to the composer', async () => {
+    const user = userEvent.setup();
+    const onSendGif = vi.fn(async () => undefined);
+    const searchGifs = vi.fn(async () => [
+      {
+        id: 'hello-hi-662',
+        url: 'https://static.klipy.com/ii/example/hello.gif',
+        previewUrl: 'https://static.klipy.com/ii/example/hello.webp',
+        width: 498,
+        height: 320,
+        title: 'Hello',
+      },
+    ]);
+
+    renderView({
+      gifEnabled: true,
+      gifApiKey: 'client-key',
+      onSendGif,
+      searchGifs,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Open GIF picker' }));
+    const dialog = await screen.findByRole('dialog', { name: 'GIF picker' });
+    await user.click(await within(dialog).findByRole('button', { name: 'Hello' }));
+
+    await waitFor(() => expect(onSendGif).toHaveBeenCalledTimes(1));
+    expect(searchGifs).toHaveBeenCalledWith('', expect.any(AbortSignal));
   });
 });

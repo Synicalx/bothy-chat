@@ -193,6 +193,7 @@ describe('OutboxSender send path', () => {
         kind: 'text',
         text: 'hello',
         media: null,
+        gif: null,
         status: 'sent',
       },
     ]);
