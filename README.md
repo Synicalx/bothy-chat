@@ -4,11 +4,11 @@ Bothy is a private chat server for a small group. Many accounts, many channels, 
 
 Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, set a few environment values, and run their own independent server. The application code is the same for everyone; only configuration differs. See [DEPLOY.md](DEPLOY.md).
 
-## Status: M5 messaging and outbox
+## Status: M6 encrypted media
 
-The current implementation is the **M5 messaging and outbox** milestone. It is a working text chat server: accounts, encrypted text messages, channels, history, unread badges, and the composer all work. Media, GIFs, push, and the later operational features are still to come.
+The current implementation is the **M6 encrypted media** milestone. It is a working text and inline-media chat server: accounts, encrypted text and media messages, channels, history, unread badges, the composer, and inline images and video all work. GIFs, push, and the later operational features are still to come.
 
-What exists at M5:
+What exists at M6:
 
 - A pnpm workspace with `apps/web` (Vite + React + TypeScript), `apps/api` (Cloudflare Worker), and `packages/shared`.
 - The full D1 schema in `migrations/0001_init.sql`, typed query helpers, root migration commands, and a resettable development seed.
@@ -20,16 +20,17 @@ What exists at M5:
 - Browser onboarding: setup, join, login, unlock, waiting, and reset screens; a local IndexedDB key cache; automatic grant and rotation maintenance from any open client.
 - Channels: `GET`/`POST /api/channels` and `PATCH /api/channels/:id`, admin-only create/rename/topic/reorder/archive, audit rows, and `configVersion` bumps. The web app has the sidebar and mobile drawer, channel switching, local unread badges, and admin create/edit dialogs.
 - Messaging: `POST /api/messages` with channel/archive/key-version/seal checks and idempotent retries. The web app builds and encrypts the envelope at send time, keeps a plaintext outbox, retries with backoff, re-encrypts after a rotation, drains on reconnect, and renders pending, failed, decrypt-error, and grouped timeline states.
+- Media: client-side image downscaling and thumbnail generation, a per-file random key encrypted with the shared `0x01` framing, `POST /api/media` and `GET /api/media/:id` on R2, inline image/video/thumbnail rendering, over-cap handling (downscale images, reject oversized video), and an honest expired-media placeholder.
 - The `/api/sync` cursor client pages through history, stores decrypted messages locally, refreshes the channel/member mirror when `configVersion` changes, and runs the grant loop when `grantsPending` is set.
 - `wrangler.example.toml`, `.env.example`, this README, [DEPLOY.md](DEPLOY.md), [AGENTS.md](AGENTS.md), and CI.
 
-What does **not** exist yet: media upload and rendering, GIF search, PWA install/service-worker support, push notifications, retention, exports, the admin invite/member UI, and the setup/deploy helper scripts. Media messages render a placeholder. Do not assume any of the missing features work based on the design described below. They are later milestones.
+What does **not** exist yet: GIF search, PWA install/service-worker support, push notifications, retention, exports, the admin invite/member UI, the avatar UI, and the setup/deploy helper scripts. Do not assume any of the missing features work based on the design described below. They are later milestones.
 
 ## Requirements
 
 - **Node.js 26.15.0 or later**
 - **pnpm**, via Corepack (`corepack enable`) or a normal pnpm install. The exact version is pinned by the root `packageManager` field.
-- A Cloudflare account for deployment. The free tier is sufficient.
+- A Cloudflare account for deployment. The free tier is sufficient, including the R2 bucket used for encrypted media from M6.
 
 No global Wrangler install is needed; it is run through pnpm.
 
@@ -40,7 +41,7 @@ Bothy uses a static frontend plus a small JSON API. There is no server-side rend
 ```text
 Browser (PWA)
   ├── static app shell from Cloudflare Pages
-  ├── local IndexedDB store (key cache, channels, members, messages, read state, outbox)
+  ├── local IndexedDB store (key cache, channels, members, messages, media, read state, outbox)
   └── client-side crypto (Argon2id, HKDF, XChaCha20, X25519, ML-KEM-768, X-Wing)
              │ HTTPS, ciphertext and opaque seals only
              ▼
@@ -48,7 +49,7 @@ Cloudflare edge
   ├── Pages ............... static hashed assets, no dynamic HTML
   └── Worker on /api/*
         ├── D1 ............. accounts, channels, sessions, ciphertext rows
-        └── R2 ............. encrypted media blobs (later)
+        └── R2 ............. encrypted media blobs (from M6)
 ```
 
 Key architectural rules:
@@ -117,10 +118,12 @@ Run these from the repository root. Before `pnpm dev`, complete DEPLOY.md steps 
 
 ## Local database and seed
 
-The current milestone uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. For a new database:
+The current milestone uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. Media uploads and downloads also need an active `[[r2_buckets]]` block with `binding = "MEDIA"` and a bucket name. For a new database and bucket:
 
 ```bash
 pnpm wrangler d1 create bothy
+pnpm wrangler r2 bucket create bothy-media
+pnpm wrangler r2 bucket create bothy-media-preview
 ```
 
 Copy the returned ID into the ignored `wrangler.toml`. The default database name is `bothy`. If your `INSTANCE_SLUG` is different, use that name when creating the database and replace `bothy` in the root `db:migrate:*` scripts; the seed script reads `INSTANCE_SLUG` from the environment.
@@ -153,7 +156,7 @@ Remote seeding refuses to run without `--yes`. Never run it against an instance 
 
 ## Deploying
 
-See [DEPLOY.md](DEPLOY.md) for the fresh-clone path: local configuration, Wrangler secrets, D1 creation and migrations, the development seed, build and test, API Worker deployment, static Pages deployment, same-origin routing, and verification of `/api/health` and `/api/config`.
+See [DEPLOY.md](DEPLOY.md) for the fresh-clone path: local configuration, Wrangler secrets, D1 and R2 creation, migrations, the development seed, build and test, API Worker deployment, static Pages deployment, same-origin routing, and verification of `/api/health` and `/api/config`.
 
 Deployment is still a manual process. Do not expect `pnpm setup` or `pnpm deploy` scripts, which arrive in a later milestone.
 

@@ -16,6 +16,7 @@ export const TEST_TOTP_ENC_KEY = 'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlcyE=';
  */
 export const BASE_ENV = {
   DB: testEnv.DB,
+  MEDIA: testEnv.MEDIA,
   SERVER_NAME: 'Chat',
   INSTANCE_SLUG: 'bothy',
   ALLOW_SELF_PASSWORD_CHANGE: 'false',

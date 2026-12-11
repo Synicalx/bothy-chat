@@ -1,8 +1,9 @@
 import type { ReactNode, RefObject } from 'react';
+import type { EnvelopeMedia } from '@bothy/shared/envelope';
 
 import type { StoredChannel, StoredMessage, StoredOutboxItem } from '../db/idb';
 import type { SyncError } from '../sync/service';
-import { Composer } from './Composer';
+import { Composer, type ComposerDraft } from './Composer';
 import { MenuButton } from './Drawer';
 import { OfflineBanner } from './OfflineBanner';
 import { Timeline } from './Timeline';
@@ -21,7 +22,9 @@ interface ChannelViewProps {
   readonly error: SyncError;
   readonly drawerOpen: boolean;
   readonly onOpenDrawer: () => void;
-  readonly onSend: (text: string) => Promise<void>;
+  readonly onSend: (draft: ComposerDraft) => Promise<void>;
+  /** Injectable media preparer; defaults to the real processing service. */
+  readonly prepareMedia?: (file: File) => Promise<EnvelopeMedia>;
   readonly onRetry: (id: string) => void;
   readonly onRemove: (id: string) => void;
   readonly menuButtonRef: RefObject<HTMLButtonElement | null>;
@@ -43,6 +46,7 @@ export function ChannelView({
   drawerOpen,
   onOpenDrawer,
   onSend,
+  prepareMedia,
   onRetry,
   onRemove,
   menuButtonRef,
@@ -91,6 +95,7 @@ export function ChannelView({
           sending={sending}
           notice={sendNotice}
           onSend={onSend}
+          prepareMedia={prepareMedia}
         />
       )}
     </section>

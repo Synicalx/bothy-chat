@@ -876,6 +876,97 @@ button:disabled {
   color: var(--muted);
 }
 
+.message-media-button {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.6rem;
+  background: none;
+  line-height: 0;
+  cursor: zoom-in;
+}
+
+.message-media-button:hover {
+  background: none;
+}
+
+.message-media-button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.message-media-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 0.6rem;
+  object-fit: cover;
+}
+
+.message-media-video {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 0.6rem;
+  background: #000000;
+}
+
+.message-media-loading,
+.message-media-expired,
+.message-media-error {
+  display: inline-block;
+  padding: 0.45rem 0.7rem;
+  border: 1px dashed var(--border);
+  border-radius: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.message-media-expired {
+  font-style: italic;
+}
+
+.message-media-error {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.media-overlay {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(3, 7, 10, 0.9);
+}
+
+.media-overlay-content {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.message-media-full {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 6rem);
+  border-radius: 0.5rem;
+}
+
+.media-overlay-close {
+  margin-top: 0;
+}
+
 .timeline-outbox .message-text {
   opacity: 0.9;
 }
@@ -975,6 +1066,48 @@ button:disabled {
 
 .composer-send {
   flex: none;
+  margin-top: 0;
+}
+
+.composer-attach {
+  flex: none;
+  min-height: 2.75rem;
+  margin-top: 0;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+.composer-attach:hover {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.composer-attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-raised);
+}
+
+.composer-attachment-preview {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 0.35rem;
+  object-fit: cover;
+}
+
+.composer-attachment-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+}
+
+.composer-attachment-actions button {
   margin-top: 0;
 }
 

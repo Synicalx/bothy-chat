@@ -12,6 +12,7 @@ import {
 
 const BASE = {
   DB: testEnv.DB,
+  MEDIA: testEnv.MEDIA,
   SERVER_NAME: 'Chat',
   INSTANCE_SLUG: 'bothy',
   ALLOW_SELF_PASSWORD_CHANGE: 'false',

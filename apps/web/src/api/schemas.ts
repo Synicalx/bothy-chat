@@ -5,11 +5,12 @@ import type {
   GrantSealsResponse,
   KeysPendingResponse,
   KeysResponse,
+  MediaUploadResponse,
   RotateKeysResponse,
   SendMessageResponse,
   SyncResponse,
 } from '@bothy/shared';
-import { ROTATION_STATES } from '@bothy/shared';
+import { MEDIA_KINDS, ROTATION_STATES } from '@bothy/shared';
 import {
   CHANNEL_NAME_MAX_LENGTH,
   CHANNEL_NAME_MIN_LENGTH,
@@ -17,6 +18,8 @@ import {
   KEY_SUITE,
   MAX_MESSAGE_CIPHERTEXT_BYTES,
   MAX_SEALS_PER_REQUEST,
+  MAX_UPLOAD_BYTES,
+  MEDIA_FRAMING_BYTES,
   PAGE_SIZE,
   TOTP_DIGITS,
   USERNAME_MAX_LENGTH,
@@ -251,6 +254,16 @@ export const syncSinceInput = safeNonNegative;
 export const syncLimitInput = safePositive.max(PAGE_SIZE);
 
 /* -------------------------------------------------------------------------- */
+/* Media requests                                                             */
+/* -------------------------------------------------------------------------- */
+
+/** Upper bound on one upload: the 10MB blob cap plus its `0x01` framing. */
+export const MAX_MEDIA_BLOB_BYTES = MAX_UPLOAD_BYTES + MEDIA_FRAMING_BYTES;
+
+export const mediaKindInput = z.enum(MEDIA_KINDS);
+export const mediaIdInput = z.uuid();
+
+/* -------------------------------------------------------------------------- */
 /* Message requests                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -473,3 +486,8 @@ export const sendMessageResponse = z.strictObject({
   createdAt: z.string().min(1),
   keyVersion: safePositive,
 }) satisfies z.ZodType<SendMessageResponse>;
+
+export const mediaUploadResponse = z.strictObject({
+  id: z.uuid(),
+  bytes: safeNonNegative,
+}) satisfies z.ZodType<MediaUploadResponse>;

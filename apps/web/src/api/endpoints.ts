@@ -6,6 +6,8 @@ import type {
   GrantSealsResponse,
   KeysPendingResponse,
   KeysResponse,
+  MediaKind,
+  MediaUploadResponse,
   PatchChannelRequest,
   RotateKeysResponse,
   RotateSeal,
@@ -13,7 +15,7 @@ import type {
   SendMessageResponse,
   SyncResponse,
 } from '@bothy/shared';
-import { ApiClientError, getJson, patchJson, postJson } from './transport';
+import { ApiClientError, getBlob, getJson, patchJson, postBytes, postJson } from './transport';
 import type { RequestOptions } from './transport';
 import {
   channelIdInput,
@@ -30,6 +32,10 @@ import {
   loginPasswordResponse,
   loginTotpInput,
   loginTotpResponse,
+  MAX_MEDIA_BLOB_BYTES,
+  mediaIdInput,
+  mediaKindInput,
+  mediaUploadResponse,
   membersResponse,
   patchChannelInput,
   registerInput,
@@ -252,6 +258,35 @@ export async function getSync(since?: number, limit?: number): Promise<SyncRespo
 
   const query = params.toString();
   return getParsed(query.length > 0 ? `/api/sync?${query}` : '/api/sync', syncResponse);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Media                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Uploads one already-encrypted `0x01` blob. The caller owns the per-file key
+ * and puts it in the message envelope; the server only stores opaque bytes.
+ */
+export async function uploadMedia(
+  kind: MediaKind,
+  bytes: Uint8Array,
+): Promise<MediaUploadResponse> {
+  const validKind = parseInput(mediaKindInput, kind);
+  if (bytes.length === 0 || bytes.length > MAX_MEDIA_BLOB_BYTES) {
+    throw new EndpointValidationError();
+  }
+
+  return parseResponse(
+    mediaUploadResponse,
+    await postBytes(`/api/media?kind=${validKind}`, bytes),
+  );
+}
+
+/** Downloads one encrypted media blob. Decryption happens on the device. */
+export async function getMediaBlob(id: string): Promise<Blob> {
+  const validId = parseInput(mediaIdInput, id);
+  return getBlob(`/api/media/${validId}`);
 }
 
 /* -------------------------------------------------------------------------- */

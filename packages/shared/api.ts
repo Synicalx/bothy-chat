@@ -217,3 +217,21 @@ export interface SyncResponse {
   readonly rotationState: RotationState;
   readonly grantsPending: boolean;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Media                                                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Upload kinds accepted by `POST /api/media`. The server stores the kind as
+ * metadata only; it never inspects or guesses a MIME type.
+ */
+export const MEDIA_KINDS = ['image', 'thumb', 'video', 'avatar', 'gif'] as const;
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+
+/** POST /api/media */
+export interface MediaUploadResponse {
+  readonly id: string;
+  /** Ciphertext byte length, echoed back for the envelope. */
+  readonly bytes: number;
+}

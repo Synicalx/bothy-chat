@@ -95,6 +95,79 @@ export async function patchJson(
   return sendJson('PATCH', path, body, options);
 }
 
+/**
+ * Upload raw ciphertext. Media upload is the only octet-stream route: the body
+ * is already an encrypted `0x01` blob, so no JSON wrapper is created here.
+ */
+export async function postBytes(
+  path: string,
+  body: Uint8Array,
+  options: RequestOptions = {},
+): Promise<unknown> {
+  let response: Response;
+
+  // Copy into a plain ArrayBuffer: `Uint8Array<ArrayBufferLike>` is not a
+  // `BodyInit` because its backing store could be shared.
+  const buffer = new ArrayBuffer(body.byteLength);
+  new Uint8Array(buffer).set(body);
+
+  try {
+    response = await fetch(path, {
+      method: 'POST',
+      headers: {
+        ...options.headers,
+        'Content-Type': 'application/octet-stream',
+        Accept: 'application/json',
+        'X-Bothy': '1',
+      },
+      credentials: 'same-origin',
+      body: buffer,
+      signal: options.signal,
+    });
+  } catch {
+    throw new ApiClientError('network');
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError('api', await readErrorCode(response));
+  }
+
+  try {
+    return await response.json();
+  } catch {
+    throw new ApiClientError('invalid_response');
+  }
+}
+
+/**
+ * Download an opaque media blob. Media responses are not JSON, so a failure is
+ * classified from the JSON error envelope before the body is read as bytes.
+ */
+export async function getBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  let response: Response;
+
+  try {
+    response = await fetch(path, {
+      method: 'GET',
+      headers: { Accept: 'application/octet-stream' },
+      credentials: 'same-origin',
+      signal,
+    });
+  } catch {
+    throw new ApiClientError('network');
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError('api', await readErrorCode(response));
+  }
+
+  try {
+    return await response.blob();
+  } catch {
+    throw new ApiClientError('invalid_response');
+  }
+}
+
 async function sendJson(
   method: 'POST' | 'PATCH',
   path: string,

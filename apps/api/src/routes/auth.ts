@@ -59,6 +59,7 @@ export interface AuthContext {
   readonly request: Request;
   readonly config: AppConfig;
   readonly db: D1Database;
+  readonly media: R2Bucket;
   readonly now: Date;
   readonly ip: string;
 }

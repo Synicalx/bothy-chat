@@ -1,4 +1,4 @@
-export { API_ERROR_CODES, ROTATION_STATES } from './api';
+export { API_ERROR_CODES, MEDIA_KINDS, ROTATION_STATES } from './api';
 export type {
   ApiError,
   ApiErrorCode,
@@ -14,6 +14,8 @@ export type {
   KeySeal,
   KeysPendingResponse,
   KeysResponse,
+  MediaKind,
+  MediaUploadResponse,
   PatchChannelRequest,
   PendingMember,
   PublicConfig,

@@ -1,9 +1,30 @@
-import type { StoredChannel, StoredMember, StoredMessage, StoredOutboxItem } from '../db/idb';
-import { buildTextEnvelope } from '../messages/build';
+import type {
+  StoredChannel,
+  StoredMember,
+  StoredMessage,
+  StoredOutboxItem,
+} from '../db/idb';
+import type { EnvelopeMedia } from '@bothy/shared/envelope';
+import { buildMediaEnvelope, buildTextEnvelope } from '../messages/build';
 import type { OutboxState } from '../messages/sender';
 import type { SyncState } from '../sync/service';
 
 /** Small builders for the channel, timeline, and outbox tests. */
+
+/** A shape-valid envelope media entry; the key is a placeholder, not real crypto. */
+export function makeEnvelopeMedia(
+  overrides: Partial<EnvelopeMedia> = {},
+): EnvelopeMedia {
+  return {
+    id: '00000000-0000-4000-8000-000000000010',
+    key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+    mime: 'image/png',
+    bytes: 1024,
+    width: 640,
+    height: 480,
+    ...overrides,
+  };
+}
 
 export function makeChannel(overrides: Partial<StoredChannel> = {}): StoredChannel {
   return {
@@ -64,6 +85,7 @@ export interface OutboxItemOverrides {
   readonly channelId?: number;
   readonly senderId?: number;
   readonly text?: string;
+  readonly media?: EnvelopeMedia | null;
   readonly sentAt?: string;
   readonly createdAt?: string;
   readonly attempts?: number;
@@ -79,13 +101,28 @@ export function makeOutboxItem(
     overrides.id ??
     `00000000-0000-4000-8000-${String(outboxCounter).padStart(12, '0')}`;
   const sentAt = overrides.sentAt ?? '2026-12-11T09:00:00.000Z';
-  const envelope = buildTextEnvelope({
-    channelId: overrides.channelId ?? 1,
-    senderId: overrides.senderId ?? 1,
-    text: overrides.text ?? 'hello',
-    id,
-    sentAt,
-  });
+  const channelId = overrides.channelId ?? 1;
+  const senderId = overrides.senderId ?? 1;
+  const media = overrides.media ?? null;
+  const envelope =
+    media !== null
+      ? buildMediaEnvelope({
+          channelId,
+          senderId,
+          media,
+          ...(overrides.text === undefined || overrides.text.length === 0
+            ? {}
+            : { text: overrides.text }),
+          id,
+          sentAt,
+        })
+      : buildTextEnvelope({
+          channelId,
+          senderId,
+          text: overrides.text ?? 'hello',
+          id,
+          sentAt,
+        });
 
   return {
     id,

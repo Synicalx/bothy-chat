@@ -4,6 +4,7 @@ import {
   ENVELOPE_VERSION,
   parseEnvelope,
   serializeEnvelope,
+  type EnvelopeMedia,
   type MessageEnvelope,
 } from '@bothy/shared/envelope';
 
@@ -81,6 +82,50 @@ export function buildTextEnvelope(input: BuildTextEnvelopeInput): MessageEnvelop
 
   try {
     // Validate the shape before it can reach the outbox or the network.
+    return parseEnvelope(envelope);
+  } catch {
+    throw new MessageBuildError('invalid_envelope');
+  }
+}
+
+export interface BuildMediaEnvelopeInput {
+  readonly channelId: number;
+  readonly senderId: number;
+  readonly media: EnvelopeMedia;
+  /** Optional caption. Omitted from the envelope when empty. */
+  readonly text?: string;
+  /** Defaults to `crypto.randomUUID()`. */
+  readonly id?: string;
+  /** Defaults to the current clock, ISO 8601. */
+  readonly sentAt?: string;
+}
+
+/**
+ * Builds a media envelope. The per-file keys are already inside `media`; this
+ * only assembles and validates the plaintext shape. Encryption happens at send
+ * time with the current server key version, exactly like a text message.
+ */
+export function buildMediaEnvelope(input: BuildMediaEnvelopeInput): MessageEnvelope {
+  requireSafePositive(input.channelId);
+  requireSafePositive(input.senderId);
+
+  const text = input.text === undefined || input.text.length === 0 ? undefined : input.text;
+  if (text !== undefined && text.length > MAX_MESSAGE_CIPHERTEXT_BYTES) {
+    throw new MessageBuildError('text_too_long');
+  }
+
+  const envelope: MessageEnvelope = {
+    v: ENVELOPE_VERSION,
+    id: input.id ?? crypto.randomUUID(),
+    channelId: input.channelId,
+    senderId: input.senderId,
+    sentAt: input.sentAt ?? new Date().toISOString(),
+    kind: 'media',
+    ...(text === undefined ? {} : { text }),
+    media: input.media,
+  };
+
+  try {
     return parseEnvelope(envelope);
   } catch {
     throw new MessageBuildError('invalid_envelope');

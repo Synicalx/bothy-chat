@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { SENDER_GROUP_WINDOW_MS } from '@bothy/shared/config';
 
 import type { StoredMessage, StoredOutboxItem } from '../db/idb';
+import type { MediaDescriptor } from '../media/cache';
+import { MediaView } from './MediaView';
 
 function formatTime(sentAt: string): string {
   const date = new Date(sentAt);
@@ -122,18 +124,22 @@ function ClockIcon() {
 
 interface MessageBodyProps {
   readonly message: StoredMessage;
+  readonly loadMedia?: (descriptor: MediaDescriptor) => Promise<Blob>;
 }
 
-function MessageBody({ message }: MessageBodyProps) {
+function MessageBody({ message, loadMedia }: MessageBodyProps) {
   return (
     <div className="message-body">
       {message.decryptFailed === true ? (
         <p className="message-text">Unable to decrypt</p>
       ) : (
         <>
-          {message.kind === 'media' && (
-            <p className="message-text message-media">Attachment</p>
-          )}
+          {message.kind === 'media' &&
+            (message.media !== null ? (
+              <MediaView media={message.media} loadMedia={loadMedia} />
+            ) : (
+              <p className="message-text message-media">Attachment</p>
+            ))}
           {message.text !== null && message.text.length > 0 && (
             <p className="message-text">{message.text}</p>
           )}
@@ -156,6 +162,8 @@ interface TimelineProps {
   readonly outboxItems?: readonly StoredOutboxItem[];
   readonly onRetry?: (id: string) => void;
   readonly onRemove?: (id: string) => void;
+  /** Injectable media loader; defaults to the real decrypted cache. */
+  readonly loadMedia?: (descriptor: MediaDescriptor) => Promise<Blob>;
 }
 
 /**
@@ -172,6 +180,7 @@ export function Timeline({
   outboxItems = [],
   onRetry,
   onRemove,
+  loadMedia,
 }: TimelineProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -224,7 +233,11 @@ export function Timeline({
                   </time>
                 </div>
                 {group.messages.map((message) => (
-                  <MessageBody key={message.seq} message={message} />
+                  <MessageBody
+                    key={message.seq}
+                    message={message}
+                    loadMedia={loadMedia}
+                  />
                 ))}
               </li>
             );
@@ -259,7 +272,15 @@ export function Timeline({
                   </time>
                 </div>
 
-                <p className="message-text">{item.envelope.text ?? ''}</p>
+                {item.envelope.media !== undefined &&
+                  item.envelope.media !== null && (
+                    <MediaView media={item.envelope.media} loadMedia={loadMedia} />
+                  )}
+
+                {item.envelope.text !== undefined &&
+                  item.envelope.text.length > 0 && (
+                    <p className="message-text">{item.envelope.text}</p>
+                  )}
 
                 {failed ? (
                   <div className="outbox-status">

@@ -20,6 +20,9 @@ export default defineConfig({
         d1Databases: {
           DB: 'bothy-test-db',
         },
+        r2Buckets: {
+          MEDIA: 'bothy-test-media',
+        },
         bindings: {
           SERVER_NAME: 'Chat',
           INSTANCE_SLUG: 'bothy',

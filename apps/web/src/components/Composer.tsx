@@ -2,17 +2,22 @@ import {
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
 import { MAX_MESSAGE_CIPHERTEXT_BYTES } from '@bothy/shared/config';
+import type { EnvelopeMedia } from '@bothy/shared/envelope';
+
+import { MediaProcessingError } from '../media/process';
+import { prepareAttachment } from '../media/service';
 
 /**
  * The composer for one active channel.
  *
- * Sending is text only. The plaintext is passed through exactly as typed: no
- * trimming, folding, or newline stripping. The byte guard is a UX bound; the
- * server still enforces the exact ciphertext cap.
+ * Sending is text, one attachment, or both. The text is passed through exactly
+ * as typed: no trimming, folding, or newline stripping. The byte guard is a UX
+ * bound; the server still enforces the exact ciphertext cap.
  */
 
 /**
@@ -76,6 +81,46 @@ function useCoarsePointer(): boolean {
   return coarse;
 }
 
+/** What the composer hands the outbox: the exact text and an optional file. */
+export interface ComposerDraft {
+  readonly text: string;
+  readonly media: EnvelopeMedia | null;
+}
+
+type Attachment =
+  | { readonly status: 'preparing'; readonly file: File; readonly previewUrl: string | null }
+  | {
+      readonly status: 'ready';
+      readonly file: File;
+      readonly previewUrl: string | null;
+      readonly media: EnvelopeMedia;
+    }
+  | {
+      readonly status: 'error';
+      readonly file: File;
+      readonly previewUrl: string | null;
+      readonly message: string;
+    };
+
+/**
+ * A short, user-safe explanation. It never contains a key, byte count, or
+ * local path; only the category of failure.
+ */
+function uploadErrorMessage(error: unknown): string {
+  if (error instanceof MediaProcessingError) {
+    switch (error.code) {
+      case 'video_too_large':
+        return 'That video is too large. The limit is 10MB.';
+      case 'images_too_large':
+      case 'processing_failed':
+        return "Couldn't process that image.";
+      case 'unsupported_type':
+        return "That file type isn't supported.";
+    }
+  }
+  return "Couldn't upload that file.";
+}
+
 export interface ComposerProps {
   /** False when the device cannot send yet, for example because it is locked. */
   readonly canSend: boolean;
@@ -83,18 +128,57 @@ export interface ComposerProps {
   readonly sending: boolean;
   /** A quiet line above the field, for example the unlock prompt. */
   readonly notice?: ReactNode;
-  readonly onSend: (text: string) => Promise<void>;
+  readonly onSend: (draft: ComposerDraft) => Promise<void>;
+  /** Defaults to the real media service; tests inject a fake. */
+  readonly prepareMedia?: (file: File) => Promise<EnvelopeMedia>;
 }
 
-export function Composer({ canSend, sending, notice, onSend }: ComposerProps) {
+export function Composer({
+  canSend,
+  sending,
+  notice,
+  onSend,
+  prepareMedia = prepareAttachment,
+}: ComposerProps) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewUrlRef = useRef<string | null>(null);
+  const prepareTokenRef = useRef(0);
   const coarse = useCoarsePointer();
 
+  const readyMedia =
+    attachment !== null && attachment.status === 'ready' ? attachment.media : null;
+  const preparing = attachment !== null && attachment.status === 'preparing';
   const tooLong = byteLength(text) > MAX_TEXT_BYTES;
-  const canSubmit = canSend && !busy && text.length > 0 && !tooLong;
+  const canSubmit =
+    canSend &&
+    !busy &&
+    !preparing &&
+    !tooLong &&
+    (text.length > 0 || readyMedia !== null);
+  const attachDisabled = !canSend || busy || preparing;
+
+  function revokePreview(): void {
+    if (previewUrlRef.current === null) {
+      return;
+    }
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+    previewUrlRef.current = null;
+  }
+
+  // Cancel any in-flight prepare and release the preview URL on unmount.
+  useEffect(() => {
+    return () => {
+      prepareTokenRef.current += 1;
+      revokePreview();
+    };
+  }, []);
 
   // Grow to the content, then let the CSS max-height take over and scroll.
   useEffect(() => {
@@ -108,6 +192,73 @@ export function Composer({ canSend, sending, notice, onSend }: ComposerProps) {
     }
   }, [text]);
 
+  /** Replace any previous preview with one for this file, when it is an image. */
+  function createPreview(file: File): string | null {
+    revokePreview();
+    if (!file.type.startsWith('image/')) {
+      return null;
+    }
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return null;
+    }
+    const url = URL.createObjectURL(file);
+    previewUrlRef.current = url;
+    return url;
+  }
+
+  async function runPrepare(file: File, previewUrl: string | null): Promise<void> {
+    const token = prepareTokenRef.current + 1;
+    prepareTokenRef.current = token;
+    setError(null);
+    setAttachment({ status: 'preparing', file, previewUrl });
+
+    try {
+      const media = await prepareMedia(file);
+      if (prepareTokenRef.current !== token) {
+        return;
+      }
+      setAttachment({ status: 'ready', file, previewUrl, media });
+    } catch (uploadError) {
+      if (prepareTokenRef.current !== token) {
+        return;
+      }
+      setAttachment({
+        status: 'error',
+        file,
+        previewUrl,
+        message: uploadErrorMessage(uploadError),
+      });
+    }
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
+    const file = event.target.files?.[0] ?? null;
+    // Allow selecting the same file again after a remove.
+    event.target.value = '';
+    if (file === null) {
+      return;
+    }
+    const previewUrl = createPreview(file);
+    void runPrepare(file, previewUrl);
+  }
+
+  function retryAttachment(): void {
+    if (attachment === null) {
+      return;
+    }
+    void runPrepare(attachment.file, attachment.previewUrl);
+  }
+
+  function removeAttachment(): void {
+    // Any pending prepare must not write back after the attachment is gone.
+    prepareTokenRef.current += 1;
+    revokePreview();
+    setAttachment(null);
+    if (fileInputRef.current !== null) {
+      fileInputRef.current.value = '';
+    }
+  }
+
   async function submit(): Promise<void> {
     if (!canSubmit) {
       return;
@@ -116,11 +267,13 @@ export function Composer({ canSend, sending, notice, onSend }: ComposerProps) {
     setError(null);
     setBusy(true);
     try {
-      await onSend(text);
+      await onSend({ text, media: readyMedia });
       setText('');
+      removeAttachment();
       textareaRef.current?.focus();
     } catch {
-      // Keep the typed text so a local storage failure never loses a message.
+      // Keep the typed text and attachment so a local storage failure never
+      // loses a message.
       setError("Couldn't queue that message. Try again.");
     } finally {
       setBusy(false);
@@ -151,7 +304,83 @@ export function Composer({ canSend, sending, notice, onSend }: ComposerProps) {
         </p>
       )}
 
+      {attachment !== null && (
+        <div className="composer-attachment">
+          {attachment.previewUrl !== null && (
+            <img
+              className="composer-attachment-preview"
+              alt="Attachment preview"
+              src={attachment.previewUrl}
+            />
+          )}
+
+          {attachment.status === 'preparing' && (
+            <p className="composer-note" role="status">
+              Uploading…
+            </p>
+          )}
+
+          {attachment.status === 'error' && (
+            <>
+              <p className="composer-error" role="alert">
+                {attachment.message}
+              </p>
+              <div className="composer-attachment-actions">
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={retryAttachment}
+                  disabled={busy}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  className="button-secondary"
+                  onClick={removeAttachment}
+                  disabled={busy}
+                >
+                  Remove
+                </button>
+              </div>
+            </>
+          )}
+
+          {attachment.status === 'ready' && (
+            <div className="composer-attachment-actions">
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={removeAttachment}
+                disabled={busy}
+              >
+                Remove
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="composer-row">
+        <input
+          ref={fileInputRef}
+          className="visually-hidden"
+          type="file"
+          accept="image/*,video/*"
+          aria-label="Choose media file"
+          tabIndex={-1}
+          hidden
+          onChange={handleFileChange}
+        />
+        <button
+          type="button"
+          className="composer-attach"
+          aria-label="Attach media"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={attachDisabled}
+        >
+          Attach
+        </button>
         <textarea
           ref={textareaRef}
           className="composer-input"

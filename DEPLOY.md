@@ -1,8 +1,8 @@
-# Deploying Bothy (M5 messaging and outbox)
+# Deploying Bothy (M6 encrypted media)
 
-This is the fresh-clone deployment path for the **M5 messaging and outbox** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the initial schema, and optionally loads the development seed.
+This is the fresh-clone deployment path for the **M6 encrypted media** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database and R2 bucket, applies the initial schema, and optionally loads the development seed.
 
-M5 is a working text chat server. The Worker has the auth, invite, reset, key-delivery, channels, sync, and message-send API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, and a working composer with a plaintext outbox, retry, and rotation recovery. Media, GIFs, push, retention, and the admin invite/member UI are later milestones.
+M6 is a working text and inline-media chat server. The Worker has the auth, invite, reset, key-delivery, channels, sync, message-send, and media-upload/download API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, a working composer with a plaintext outbox, retry, and rotation recovery, and encrypted inline images and video. GIFs, push, retention, and the admin invite/member UI are later milestones.
 
 All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist yet; they are a later milestone. Do not invent or substitute undocumented scripts.
 
@@ -13,6 +13,7 @@ All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts de
 - A Cloudflare account. The free tier is enough.
 - A Cloudflare zone and a hostname for the instance. Examples use `chat.example.com`; replace it everywhere with your own.
 - A D1 database. The free tier is enough.
+- An R2 bucket for encrypted media blobs. The free tier is enough.
 - No global Wrangler install is required. Commands below use the Wrangler dependency through pnpm.
 
 ## 1. Clone and install
@@ -69,12 +70,14 @@ The Wrangler config lives at the repository root and points at `apps/api/src/ind
 
 ### Bindings now
 
-This milestone needs D1. The copied `wrangler.toml` has an active `[[d1_databases]]` block. Fill in:
+The API needs D1. Media upload and download use R2, so the copied `wrangler.toml` has active `[[d1_databases]]` and `[[r2_buckets]]` blocks. Fill in:
 
 - `binding = "DB"` — the binding name the Worker code expects.
 - `database_name` — `bothy` by default, or your `INSTANCE_SLUG`.
 - `database_id` — from the create command below.
 - `migrations_dir = "migrations"`.
+- `binding = "MEDIA"` — the R2 binding the Worker code expects. Keep this name.
+- `bucket_name` and `preview_bucket_name` — the bucket you create below and its preview bucket.
 
 Create the database once in your own account:
 
@@ -84,7 +87,14 @@ pnpm wrangler d1 create bothy
 
 Copy the returned `database_id` into the ignored `wrangler.toml`. If `INSTANCE_SLUG` is not `bothy`, use that name and replace `bothy` in the root `db:migrate:*` scripts; the seed script reads `INSTANCE_SLUG` from the environment.
 
-The R2 `MEDIA` binding stays commented until the media milestone. Do not create a bucket yet.
+Create the media bucket once in your own account. R2 bucket names must be lowercase, 3–63 characters, and contain only letters, digits, and hyphens:
+
+```bash
+pnpm wrangler r2 bucket create bothy-media
+pnpm wrangler r2 bucket create bothy-media-preview
+```
+
+Copy the two bucket names into the `[[r2_buckets]]` block. The `bothy-media-example` names in the example file are placeholders only.
 
 Resource IDs are instance-specific and must never be committed.
 
@@ -283,7 +293,7 @@ Expected: HTTP 200 and an HTML response from Pages.
 
 A second member needs an invite. The invite API exists, but the admin invite UI arrives with the later admin screens. Until then, create an invite with `POST /api/invites` and a fresh `X-TOTP-Code` header, then open the returned `/join#<code>` link. The new member waits on the waiting screen until an open member with the key lets them in.
 
-Text messaging works in M5. Media attachments and GIFs arrive in the next milestones; their timeline rows show a placeholder for now.
+Text and encrypted media messaging work in M6. GIF search arrives in M7. A media blob missing from R2, or purged later by retention, renders an "expired" placeholder while the message text stays visible.
 
 ## Troubleshooting
 
@@ -312,8 +322,8 @@ Text messaging works in M5. Media attachments and GIFs arrive in the next milest
 - If a secret leaks, treat the instance as compromised: rotate it, redeploy, and review access. `TOTP_ENC_KEY` is special; changing it requires a planned re-encryption migration.
 - The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
 
-## After M5
+## After M6
 
-M5 adds messaging on top of the M2 auth, M3 keys, and M4 channels work: `POST /api/messages`, the plaintext outbox, send-time encryption, retry with backoff, rotation re-encryption, pending and failed states, sender grouping, and the real composer. It is a working text chat server.
+M6 adds encrypted media on top of the M2 auth, M3 keys, M4 channels, and M5 messaging work: client-side downscaling and thumbnails, per-file XChaCha20-Poly1305 encryption, `POST /api/media` and `GET /api/media/:id` on R2, inline image/video rendering, over-cap handling, and the expired-media placeholder.
 
-Later milestones add encrypted media (M6), GIFs (M7), the PWA and push (M8), hardening and retention (M9), and the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, and encrypted text messages you can send and receive.
+Later milestones add GIF search (M7), the PWA and push (M8), hardening and retention (M9), and the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, encrypted text and media messages you can send and receive, and no server-side plaintext or media access.

@@ -10,6 +10,7 @@ import { MAX_MESSAGE_CIPHERTEXT_BYTES } from '@bothy/shared/config';
 import { decryptSyncMessage } from './decrypt';
 import {
   MessageBuildError,
+  buildMediaEnvelope,
   buildTextEnvelope,
   encryptEnvelope,
 } from './build';
@@ -100,6 +101,61 @@ describe('buildTextEnvelope', () => {
         channelId: CHANNEL_ID,
         senderId: -1,
         text: 'hello',
+      }),
+    ).toThrow(MessageBuildError);
+  });
+});
+
+describe('buildMediaEnvelope', () => {
+  const media = {
+    id: '00000000-0000-4000-8000-000000000010',
+    key: bytesToBase64(randomBytes(32)),
+    mime: 'image/webp',
+    bytes: 1024,
+    width: 1600,
+    height: 1200,
+  };
+
+  it('builds a media envelope with an optional caption', () => {
+    const envelope = buildMediaEnvelope({
+      channelId: CHANNEL_ID,
+      senderId: SENDER_ID,
+      media,
+      text: 'look at this',
+      id: ID,
+      sentAt: SENT_AT,
+    });
+
+    expect(envelope).toMatchObject({
+      v: 1,
+      id: ID,
+      channelId: CHANNEL_ID,
+      senderId: SENDER_ID,
+      sentAt: SENT_AT,
+      kind: 'media',
+      text: 'look at this',
+      media,
+    });
+  });
+
+  it('omits an empty caption rather than sending an empty string', () => {
+    const envelope = buildMediaEnvelope({
+      channelId: CHANNEL_ID,
+      senderId: SENDER_ID,
+      media,
+      text: '',
+    });
+
+    expect(envelope.text).toBeUndefined();
+    expect(envelope.media).toEqual(media);
+  });
+
+  it('rejects media whose key is not 32 base64 bytes', () => {
+    expect(() =>
+      buildMediaEnvelope({
+        channelId: CHANNEL_ID,
+        senderId: SENDER_ID,
+        media: { ...media, key: bytesToBase64(randomBytes(31)) },
       }),
     ).toThrow(MessageBuildError);
   });

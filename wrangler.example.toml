@@ -3,8 +3,8 @@
 # Copy this file to `wrangler.toml` (git ignored) and replace the placeholders.
 # M10 will generate `wrangler.toml` from `.env`; until then, edit by hand.
 #
-# M1 needs D1. Replace the D1 placeholders with your own database values before
-# deploying. R2 stays commented until the media milestone.
+# D1 and R2 are both required from the media milestone. Replace the placeholders
+# with your own database and bucket values before deploying.
 
 name = "bothy-api"
 # Optional when the login can access multiple Cloudflare accounts.
@@ -42,18 +42,20 @@ ALLOWED_ORIGIN = "https://chat.example.com"
 # ---------------------------------------------------------------------------
 # Bindings
 # ---------------------------------------------------------------------------
-# M1 requires D1. Create the database, then replace both placeholders. M10's
-# setup script will generate this section from INSTANCE_SLUG.
+# D1 and R2 are required from the media milestone. Create the database and
+# bucket, then replace the placeholders. M10's setup script will generate both
+# sections from INSTANCE_SLUG. R2 bucket names must be lowercase, 3-63 chars,
+# and use only letters, digits, and hyphens, so these examples are already valid.
 [[d1_databases]]
 binding = "DB"
 database_name = "REPLACE_WITH_D1_DATABASE_NAME"
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
 migrations_dir = "migrations"
 
-# [[r2_buckets]]
-# binding = "MEDIA"
-# bucket_name = "REPLACE_WITH_MEDIA_BUCKET_NAME"
-# preview_bucket_name = "REPLACE_WITH_MEDIA_PREVIEW_BUCKET_NAME"
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "bothy-media-example"
+preview_bucket_name = "bothy-media-example-preview"
 
 # ---------------------------------------------------------------------------
 # Retention cron (M9)

@@ -52,7 +52,9 @@ describe('ChannelView', () => {
     await user.type(screen.getByLabelText('Message'), 'hello there');
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
-    await waitFor(() => expect(onSend).toHaveBeenCalledWith('hello there'));
+    await waitFor(() =>
+      expect(onSend).toHaveBeenCalledWith({ text: 'hello there', media: null }),
+    );
   });
 
   it('shows "No topic" when the channel has none', () => {

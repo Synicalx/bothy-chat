@@ -1,5 +1,6 @@
 import type { KeySuite } from '@bothy/shared/config';
 import { ROTATION_STATES, type RotationState } from '@bothy/shared';
+import { MEDIA_KINDS, type MediaKind } from '@bothy/shared';
 
 export { ROTATION_STATES };
 export type { RotationState };
@@ -19,8 +20,8 @@ export type AccountRole = (typeof ACCOUNT_ROLES)[number];
 export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
-export const MEDIA_KINDS = ['image', 'thumb', 'video', 'avatar', 'gif'] as const;
-export type MediaKind = (typeof MEDIA_KINDS)[number];
+export { MEDIA_KINDS };
+export type { MediaKind };
 
 /** Actions recorded by the admin audit trail. */
 export type AdminAuditAction =

@@ -25,6 +25,7 @@ import { AppLink } from '../components/AppLink';
 import { ChannelDialog } from '../components/ChannelDialog';
 import { ChannelSidebar } from '../components/ChannelSidebar';
 import { ChannelView } from '../components/ChannelView';
+import type { ComposerDraft } from '../components/Composer';
 import { Drawer, MenuButton } from '../components/Drawer';
 import { sortChannelsForSidebar } from '../components/ChannelList';
 import { idbKeyStore, setCachedAccountId } from '../db/key-store';
@@ -37,7 +38,7 @@ import type {
 import { bootstrapFirstKey } from '../keys/bootstrap';
 import { KeyServiceError, type KeyService } from '../keys/service';
 import type { KeyStatus } from '../keys/types';
-import { buildTextEnvelope } from '../messages/build';
+import { buildMediaEnvelope, buildTextEnvelope } from '../messages/build';
 import { removeOutboxItem } from '../messages/outbox';
 import { OutboxSender, type OutboxState } from '../messages/sender';
 import {
@@ -667,15 +668,23 @@ export function ChannelShell({
   }, []);
 
   const handleSend = useCallback(
-    async (text: string): Promise<void> => {
+    async (draft: ComposerDraft): Promise<void> => {
       if (selectedId === null || transport === null) {
         throw new Error('No active channel');
       }
-      const envelope = buildTextEnvelope({
-        channelId: selectedId,
-        senderId: account.id,
-        text,
-      });
+      const envelope =
+        draft.media !== null
+          ? buildMediaEnvelope({
+              channelId: selectedId,
+              senderId: account.id,
+              media: draft.media,
+              text: draft.text,
+            })
+          : buildTextEnvelope({
+              channelId: selectedId,
+              senderId: account.id,
+              text: draft.text,
+            });
       await transport.send(envelope);
     },
     [selectedId, transport, account.id],

@@ -72,6 +72,13 @@ import {
   rotateKeysBody,
 } from './routes/keys';
 import { postMessage, sendMessageBody } from './routes/messages';
+import {
+  getMediaObject,
+  mediaIdParams,
+  mediaUploadQuery,
+  MEDIA_MAX_BODY_BYTES,
+  postMedia,
+} from './routes/media';
 import { getSync, syncQuery } from './routes/sync';
 import { jsonError, jsonResponse, rateLimited } from './http';
 
@@ -89,6 +96,8 @@ interface Route {
   readonly query: z.ZodType;
   readonly params: z.ZodType | null;
   readonly body: z.ZodType | null;
+  /** Raw routes accept `application/octet-stream` instead of a JSON body. */
+  readonly rawBody: boolean;
   readonly handle: (ctx: AuthContext, input: RouteInput) => Promise<Response>;
 }
 
@@ -120,7 +129,23 @@ function getRoute<Q>(
     query,
     params: null,
     body: null,
+    rawBody: false,
     handle: (ctx, input) => handle(ctx, input.query as Q),
+  };
+}
+
+function getParamsRoute<P>(
+  params: z.ZodType<P>,
+  handle: (ctx: AuthContext, params: P) => Promise<Response>,
+): Route {
+  return {
+    method: 'GET',
+    mutation: false,
+    query: emptyQuery,
+    params,
+    body: null,
+    rawBody: false,
+    handle: (ctx, input) => handle(ctx, input.params as P),
   };
 }
 
@@ -134,7 +159,28 @@ function postRoute<B>(
     query: emptyQuery,
     params: null,
     body,
+    rawBody: false,
     handle: (ctx, input) => handle(ctx, input.body as B),
+  };
+}
+
+function postRawRoute<Q>(
+  query: z.ZodType<Q>,
+  handle: (
+    ctx: AuthContext,
+    query: Q,
+    body: Uint8Array,
+  ) => Promise<Response>,
+): Route {
+  return {
+    method: 'POST',
+    mutation: true,
+    query,
+    params: null,
+    body: null,
+    rawBody: true,
+    handle: (ctx, input) =>
+      handle(ctx, input.query as Q, input.body as Uint8Array),
   };
 }
 
@@ -145,6 +191,7 @@ function mutationRoute(handle: (ctx: AuthContext) => Promise<Response>): Route {
     query: emptyQuery,
     params: null,
     body: null,
+    rawBody: false,
     handle: (ctx) => handle(ctx),
   };
 }
@@ -160,6 +207,7 @@ function patchRoute<P, B>(
     query: emptyQuery,
     params,
     body,
+    rawBody: false,
     handle: (ctx, input) =>
       handle(ctx, input.params as P, input.body as B),
   };
@@ -175,6 +223,7 @@ function deleteRoute<P>(
     query: emptyQuery,
     params,
     body: null,
+    rawBody: false,
     handle: (ctx, input) => handle(ctx, input.params as P),
   };
 }
@@ -189,6 +238,7 @@ function postParamsMutationRoute<P>(
     query: emptyQuery,
     params,
     body: null,
+    rawBody: false,
     handle: (ctx, input) => handle(ctx, input.params as P),
   };
 }
@@ -270,6 +320,8 @@ const routeEntries: readonly RouteEntry[] = [
   entry('/api/keys/rotate', [postRoute(rotateKeysBody, postKeysRotate)]),
   entry('/api/sync', [getRoute(syncQuery, getSync)]),
   entry('/api/messages', [postRoute(sendMessageBody, postMessage)]),
+  entry('/api/media', [postRawRoute(mediaUploadQuery, postMedia)]),
+  entry('/api/media/:id', [getParamsRoute(mediaIdParams, getMediaObject)]),
   entry('/api/channels', [
     getRoute(emptyQuery, getChannels),
     postRoute(createChannelBody, postChannel),
@@ -372,13 +424,23 @@ function isJsonContentType(value: string | null): boolean {
   return value.split(';')[0]?.trim().toLowerCase() === 'application/json';
 }
 
+function isOctetStreamContentType(value: string | null): boolean {
+  if (value === null) {
+    return false;
+  }
+  return value.split(';')[0]?.trim().toLowerCase() === 'application/octet-stream';
+}
+
 type BodyRead = { readonly ok: true; readonly bytes: Uint8Array } | { readonly ok: false };
 
 /**
- * Read at most MAX_JSON_BODY_BYTES. Content-Length is never trusted and
- * chunked bodies are capped the same way.
+ * Read at most `cap` bytes. Content-Length is never trusted and chunked bodies
+ * are capped the same way.
  */
-async function readBodyCapped(request: Request): Promise<BodyRead> {
+async function readBodyCapped(
+  request: Request,
+  cap: number = MAX_JSON_BODY_BYTES,
+): Promise<BodyRead> {
   const stream = request.body;
   if (stream === null) {
     return { ok: true, bytes: new Uint8Array(0) };
@@ -395,7 +457,7 @@ async function readBodyCapped(request: Request): Promise<BodyRead> {
     }
     if (value !== undefined) {
       total += value.length;
-      if (total > MAX_JSON_BODY_BYTES) {
+      if (total > cap) {
         await reader.cancel();
         return { ok: false };
       }
@@ -427,6 +489,7 @@ export async function handleRequest(
   request: Request,
   config: AppConfig,
   db: D1Database,
+  media: R2Bucket,
 ): Promise<Response> {
   const url = new URL(request.url);
   const matched = findEntry(url.pathname);
@@ -478,9 +541,27 @@ export async function handleRequest(
     request,
     config,
     db,
+    media,
     now: new Date(),
     ip: clientIp(request),
   };
+
+  if (route.rawBody) {
+    if (!isOctetStreamContentType(request.headers.get('Content-Type'))) {
+      return jsonError(415, 'unsupported_media_type', 'Unsupported media type');
+    }
+
+    const body = await readBodyCapped(request, MEDIA_MAX_BODY_BYTES);
+    if (!body.ok) {
+      return jsonError(413, 'payload_too_large', 'Payload too large');
+    }
+
+    return route.handle(ctx, {
+      query: parsedQuery.data,
+      params: parsedParams,
+      body: body.bytes,
+    });
+  }
 
   if (route.body === null) {
     return route.handle(ctx, {

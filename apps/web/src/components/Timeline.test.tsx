@@ -1,14 +1,44 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EnvelopeMedia } from '@bothy/shared/envelope';
 
-import { makeMessage, makeOutboxItem } from '../test/chat-context';
+import { MediaLoadError } from '../media/cache';
+import {
+  makeEnvelopeMedia,
+  makeMessage,
+  makeOutboxItem,
+} from '../test/chat-context';
 import { Timeline } from './Timeline';
 
 const names = new Map([
   [1, 'alex'],
   [2, 'sam'],
 ]);
+
+function mediaImage(
+  overrides: Partial<EnvelopeMedia> = {},
+): EnvelopeMedia {
+  return makeEnvelopeMedia(overrides);
+}
+
+beforeEach(() => {
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(() => 'blob:media'),
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    writable: true,
+    value: vi.fn(),
+  });
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(URL, 'createObjectURL');
+  Reflect.deleteProperty(URL, 'revokeObjectURL');
+});
 
 describe('Timeline', () => {
   it('renders sender names and message text', () => {
@@ -79,7 +109,7 @@ describe('Timeline', () => {
     expect(screen.getByText('sam')).toBeInTheDocument();
   });
 
-  it('shows an attachment placeholder for media', () => {
+  it('shows an attachment placeholder for a media message with no media', () => {
     render(
       <Timeline
         channelId={1}
@@ -89,14 +119,7 @@ describe('Timeline', () => {
             senderId: 2,
             kind: 'media',
             text: null,
-            media: {
-              id: '00000000-0000-4000-8000-000000000010',
-              key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-              mime: 'image/png',
-              bytes: 1024,
-              width: 10,
-              height: 10,
-            },
+            media: null,
           }),
         ]}
         senderNames={names}
@@ -106,6 +129,246 @@ describe('Timeline', () => {
     );
 
     expect(screen.getByText('Attachment')).toBeInTheDocument();
+  });
+
+  it('renders a decrypted image with its real dimensions', async () => {
+    const loadMedia = vi.fn(async () => new Blob(['image'], { type: 'image/png' }));
+    const media = mediaImage({ width: 320, height: 200 });
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 7,
+            senderId: 2,
+            kind: 'media',
+            text: null,
+            media,
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+      />,
+    );
+
+    const image = await screen.findByAltText('image');
+    expect(image).toHaveAttribute('src', 'blob:media');
+    expect(image).toHaveAttribute('width', '320');
+    expect(image).toHaveAttribute('height', '200');
+    expect(loadMedia).toHaveBeenCalledWith({
+      id: media.id,
+      key: media.key,
+      mime: media.mime,
+    });
+  });
+
+  it('loads the thumbnail first and the full image on open', async () => {
+    const user = userEvent.setup();
+    const thumb = {
+      id: '00000000-0000-4000-8000-000000000011',
+      key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+      mime: 'image/webp',
+      bytes: 256,
+      width: 120,
+      height: 80,
+    };
+    const media = mediaImage({ thumb });
+    const loadMedia = vi.fn(async () => new Blob(['image'], { type: 'image/png' }));
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 7,
+            senderId: 2,
+            kind: 'media',
+            text: null,
+            media,
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+      />,
+    );
+
+    expect(await screen.findByAltText('image')).toHaveAttribute('width', '120');
+    expect(loadMedia).toHaveBeenCalledWith({
+      id: thumb.id,
+      key: thumb.key,
+      mime: thumb.mime,
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Open image' }));
+    expect(screen.getByRole('dialog', { name: 'Image' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(loadMedia).toHaveBeenCalledWith({
+        id: media.id,
+        key: media.key,
+        mime: media.mime,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getAllByAltText('image')).toHaveLength(2),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(
+      screen.queryByRole('dialog', { name: 'Image' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders a video with controls but no autoplay', async () => {
+    const loadMedia = vi.fn(async () => new Blob(['video'], { type: 'video/mp4' }));
+    const media = mediaImage({
+      mime: 'video/mp4',
+      width: 0,
+      height: 0,
+    });
+
+    const { container } = render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 7,
+            senderId: 2,
+            kind: 'media',
+            text: null,
+            media,
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('video')).not.toBeNull();
+    });
+    const video = container.querySelector('video');
+    expect(video).toHaveAttribute('controls');
+    expect(video).toHaveAttribute('preload', 'metadata');
+    expect(video).toHaveAttribute('src', 'blob:media');
+    expect(video).not.toHaveAttribute('autoplay');
+    expect(video).not.toHaveAttribute('loop');
+  });
+
+  it('keeps the caption under a media message', async () => {
+    const loadMedia = vi.fn(async () => new Blob(['image'], { type: 'image/png' }));
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 7,
+            senderId: 2,
+            kind: 'media',
+            text: 'look at this',
+            media: mediaImage(),
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+      />,
+    );
+
+    expect(await screen.findByAltText('image')).toBeInTheDocument();
+    expect(screen.getByText('look at this')).toBeInTheDocument();
+  });
+
+  it('shows "Media expired" when the blob is gone and keeps the caption', async () => {
+    const loadMedia = vi.fn(async () => {
+      throw new MediaLoadError('not_found');
+    });
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 7,
+            senderId: 2,
+            kind: 'media',
+            text: 'the text survives',
+            media: mediaImage(),
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+      />,
+    );
+
+    expect(await screen.findByText('Media expired')).toBeInTheDocument();
+    expect(screen.getByText('the text survives')).toBeInTheDocument();
+  });
+
+  it('shows "Unable to decrypt media" on a decrypt failure', async () => {
+    const loadMedia = vi.fn(async () => {
+      throw new MediaLoadError('decrypt');
+    });
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 7,
+            senderId: 2,
+            kind: 'media',
+            text: null,
+            media: mediaImage(),
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+      />,
+    );
+
+    expect(
+      await screen.findByText('Unable to decrypt media'),
+    ).toBeInTheDocument();
+  });
+
+  it('renders an unsent media row with its preview and caption', async () => {
+    const loadMedia = vi.fn(async () => new Blob(['image'], { type: 'image/png' }));
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        loadMedia={loadMedia}
+        outboxItems={[
+          makeOutboxItem({
+            channelId: 1,
+            senderId: 1,
+            media: mediaImage(),
+            text: 'queued photo',
+          }),
+        ]}
+      />,
+    );
+
+    expect(await screen.findByAltText('image')).toBeInTheDocument();
+    expect(screen.getByText('queued photo')).toBeInTheDocument();
+    expect(screen.getByText('Sending…')).toBeInTheDocument();
   });
 
   it('shows the topic for an empty channel, or a neutral line without one', () => {
