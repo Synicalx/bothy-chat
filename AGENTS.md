@@ -6,11 +6,11 @@ Rules for coding agents working in this repository. Read this before changing co
 
 Bothy is a private, end-to-end encrypted chat server for a small group. Many accounts, many channels, one server. It runs as a PWA with a static frontend on Cloudflare Pages and a JSON API on Cloudflare Workers. Every deployment is independent; the same code is configured per instance through environment variables. There is no open signup, no hosted service, and no server-side access to message plaintext.
 
-## Current status: M3 keys and onboarding
+## Current status: M4 channels and sync
 
-The repository is at M3. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, CI, the shared client crypto module (X-Wing, hybrid bundles, Argon2id/HKDF, `0x01`/`0x02` framing, envelope types), server key delivery and rotation routes, and the browser setup/join/login/unlock/waiting/reset onboarding plus a minimal signed-in shell.
+The repository is at M4. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, CI, the shared client crypto module (X-Wing, hybrid bundles, Argon2id/HKDF, `0x01`/`0x02` framing, envelope types), server key delivery and rotation, the browser setup/join/login/unlock/waiting/reset onboarding, channel CRUD with archive/order, the `/api/sync` cursor, the local channel/message cache, the sidebar and mobile drawer, unread badges, and a read-only decrypted timeline.
 
-Channels and their UI, messaging and the outbox, media, GIFs, push, retention, exports, and the setup/deploy scripts are **not implemented**. The signed-in shell is honest: it says channels arrive in the next milestone. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
+Sending messages and the outbox, media, GIFs, push, retention, exports, the admin invite/member UI, and the setup/deploy scripts are **not implemented**. The composer is an honest placeholder until M5. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
 
 ## Milestone order
 
@@ -137,8 +137,8 @@ Log only redacted request metadata. Error responses must not include internal de
 
 - Keep README, DEPLOY, and AGENTS honest about what exists. Never describe planned features as working.
 - Use only placeholders and example values: `chat.example.com`, `<pages-project>`, `<your-repo-url>`.
-- Deployment docs must include the manual path for every step. In M3 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
-- D1 is required for M3 migrations, seeding, auth, and key delivery. R2 may stay commented until the media milestone. Document that later milestones enable R2.
+- Deployment docs must include the manual path for every step. In M4 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
+- D1 is required for M4 migrations, seeding, auth, key delivery, and channels. R2 may stay commented until the media milestone. Document that later milestones enable R2.
 - Do not copy design documents from the Obsidian vault or any external notes into this repository, and do not edit the vault. Summarize rules here instead.
 - No license exists yet. Do not add one unless asked.
 
@@ -152,7 +152,7 @@ https://developers.cloudflare.com/agent-setup/prompt.md
 
 Execute the OpenCode-relevant instructions from that document. Relevant Cloudflare skills are installed globally and should be loaded when the task matches them. The Cloudflare MCP server is registered but may require OAuth. If MCP authentication is needed, ask the operator to complete it through `/mcps`. **Do not run `opencode mcp auth` noninteractively.** Never ask for or handle the operator's Cloudflare credentials directly.
 
-For M3 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
+For M4 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
 
 ## Definition of done
 

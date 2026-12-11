@@ -1,15 +1,23 @@
 import type {
+  ChannelsResponse,
+  CreateChannelRequest,
+  CreateChannelResponse,
   GrantSeal,
   GrantSealsResponse,
   KeysPendingResponse,
   KeysResponse,
+  PatchChannelRequest,
   RotateKeysResponse,
   RotateSeal,
   SyncResponse,
 } from '@bothy/shared';
-import { ApiClientError, getJson, postJson } from './transport';
+import { ApiClientError, getJson, patchJson, postJson } from './transport';
 import type { RequestOptions } from './transport';
 import {
+  channelIdInput,
+  channelsResponse,
+  createChannelInput,
+  createChannelResponse,
   grantKeysInput,
   grantSealsResponse,
   inviteValidateInput,
@@ -21,6 +29,7 @@ import {
   loginTotpInput,
   loginTotpResponse,
   membersResponse,
+  patchChannelInput,
   registerInput,
   resetInput,
   resetValidateInput,
@@ -158,6 +167,30 @@ export async function getSession(): Promise<{ account: PublicAccount }> {
 
 export async function getMembers(): Promise<{ members: MemberSummary[] }> {
   return getParsed('/api/members', membersResponse);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Channels                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export async function getChannels(): Promise<ChannelsResponse> {
+  return getParsed('/api/channels', channelsResponse);
+}
+
+export async function createChannel(
+  input: CreateChannelRequest,
+): Promise<CreateChannelResponse> {
+  const body = parseInput(createChannelInput, input);
+  return postParsed('/api/channels', body, createChannelResponse);
+}
+
+export async function patchChannel(
+  id: number,
+  input: PatchChannelRequest,
+): Promise<void> {
+  const channelId = parseInput(channelIdInput, id);
+  const body = parseInput(patchChannelInput, input);
+  await patchJson(`/api/channels/${channelId}`, body);
 }
 
 /* -------------------------------------------------------------------------- */

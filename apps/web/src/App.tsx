@@ -42,13 +42,13 @@ function decide(
       case '/join':
       case '/reset':
       case '/':
-      case '/channels/:id':
         return redirect('/chat');
       case '/unlock':
         return show('unlock');
       case '/waiting':
         return show('waiting');
       case '/chat':
+      case '/channels/:id':
         return show('chat');
     }
   } else {

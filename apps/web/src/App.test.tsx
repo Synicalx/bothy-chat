@@ -5,6 +5,11 @@ import type { PublicConfig } from '@bothy/shared';
 import { KEY_SUITE } from '@bothy/shared/config';
 import { App } from './App';
 
+// The guards are the subject here; the chat shell has its own tests.
+vi.mock('./screens/ChatScreen', () => ({
+  ChatScreen: () => <h1>Chat shell</h1>,
+}));
+
 function configFor(setupRequired: boolean): PublicConfig {
   return {
     serverName: 'Example Chat',
@@ -124,9 +129,21 @@ describe('App routing guards', () => {
     render(<App />);
 
     expect(
-      await screen.findByRole('heading', { name: "You're signed in" }),
+      await screen.findByRole('heading', { name: 'Chat shell' }),
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe('/chat');
+  });
+
+  it('renders the chat shell for a channel route with a valid session', async () => {
+    window.history.replaceState(null, '', '/channels/7');
+    mockServer({ setupRequired: false, signedIn: true });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Chat shell' }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/channels/7');
   });
 
   it('redirects a signed-out visitor away from /chat to login', async () => {

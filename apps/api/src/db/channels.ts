@@ -40,6 +40,20 @@ export async function getChannelByName(
 }
 
 /**
+ * Next stable sidebar position. The seed starts at 1, so an empty table yields
+ * 1 and a populated one yields the current maximum plus one.
+ */
+export async function getNextChannelPosition(
+  db: D1Database,
+): Promise<number> {
+  const row = await queryOne<{ position: number }>(
+    db,
+    `SELECT COALESCE(MAX(position), 0) + 1 AS position FROM channels`,
+  );
+  return row?.position ?? 1;
+}
+
+/**
  * Active channels sort by position. Archived channels remain readable but sort
  * last when the caller asks for them. No default limit is applied: the channel
  * list is small and the caller decides whether to page it.
@@ -110,7 +124,8 @@ export async function createChannel(
 /**
  * Partial update. Omitted fields are left untouched; an explicit `topic: null`
  * clears the topic. The CASE flags make that distinction without building SQL
- * from caller input.
+ * from caller input. Archive state is written the same way so a patch updates
+ * `updated_at` once.
  */
 export async function updateChannel(
   db: D1Database,
@@ -120,6 +135,7 @@ export async function updateChannel(
   const hasName = input.name === undefined ? 0 : 1;
   const hasTopic = input.topic === undefined ? 0 : 1;
   const hasPosition = input.position === undefined ? 0 : 1;
+  const hasArchived = input.archivedAt === undefined ? 0 : 1;
 
   return queryOne<ChannelRow>(
     db,
@@ -127,6 +143,7 @@ export async function updateChannel(
        name = CASE WHEN ? = 1 THEN ? ELSE name END,
        topic = CASE WHEN ? = 1 THEN ? ELSE topic END,
        position = CASE WHEN ? = 1 THEN ? ELSE position END,
+       archived_at = CASE WHEN ? = 1 THEN ? ELSE archived_at END,
        updated_at = ?
      WHERE id = ?
      RETURNING ${CHANNEL_COLUMNS}`,
@@ -137,6 +154,8 @@ export async function updateChannel(
       input.topic ?? null,
       hasPosition,
       input.position ?? null,
+      hasArchived,
+      input.archivedAt ?? null,
       input.updatedAt,
       id,
     ],

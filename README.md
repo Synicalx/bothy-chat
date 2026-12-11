@@ -4,11 +4,11 @@ Bothy is a private chat server for a small group. Many accounts, many channels, 
 
 Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, set a few environment values, and run their own independent server. The application code is the same for everyone; only configuration differs. See [DEPLOY.md](DEPLOY.md).
 
-## Status: M3 keys and onboarding
+## Status: M4 channels and sync
 
-The current implementation is the **M3 keys and onboarding** milestone. It is not a working chat server yet: there are no channels or messages in the UI.
+The current implementation is the **M4 channels and sync** milestone. It is not a working chat server yet: you can create and read channels and sync messages that already exist on the server, but you cannot send a message from the UI.
 
-What exists at M3:
+What exists at M4:
 
 - A pnpm workspace with `apps/web` (Vite + React + TypeScript), `apps/api` (Cloudflare Worker), and `packages/shared`.
 - The full D1 schema in `migrations/0001_init.sql`, typed query helpers, root migration commands, and a resettable development seed.
@@ -17,10 +17,12 @@ What exists at M3:
 - TOTP-at-rest XChaCha20-Poly1305 via `@noble/ciphers`, hashed 32-byte tokens, same-origin/mutation-header checks, strict body caps, zod validation, and per-route rate limits.
 - Client crypto in `packages/shared/crypto`: Argon2id, HKDF-SHA256, XChaCha20-Poly1305 `0x01` blobs, hybrid X25519 + ML-KEM-768 bundles, X-Wing `0x02` seals with AAD binding, the published X-Wing test vector, and envelope validation.
 - Server key delivery in `/api/keys`, `/api/keys/pending`, `POST /api/keys`, and `POST /api/keys/rotate`, with multi-version grants, the rotation compare-and-swap, and `grantsPending` in `/api/sync`.
-- Browser onboarding: setup, join, login, unlock, waiting, and reset screens; a local IndexedDB key cache; automatic grant and rotation maintenance from any open client; and a minimal signed-in shell.
+- Browser onboarding: setup, join, login, unlock, waiting, and reset screens; a local IndexedDB key cache; automatic grant and rotation maintenance from any open client.
+- Channels: `GET`/`POST /api/channels` and `PATCH /api/channels/:id`, admin-only create/rename/topic/reorder/archive, audit rows, and `configVersion` bumps. The web app has the sidebar and mobile drawer, channel switching, local unread badges, admin create/edit dialogs, and a read-only decrypted timeline with offline and catch-up states.
+- The `/api/sync` cursor client pages through history, stores decrypted messages locally, refreshes the channel/member mirror when `configVersion` changes, and runs the grant loop when `grantsPending` is set.
 - `wrangler.example.toml`, `.env.example`, this README, [DEPLOY.md](DEPLOY.md), [AGENTS.md](AGENTS.md), and CI.
 
-What does **not** exist yet: the channel list and channel UI, messaging and the outbox, media upload and rendering, GIF search, PWA install/service-worker support, push notifications, retention, exports, and the setup/deploy helper scripts. The signed-in shell says channels arrive in the next milestone. Do not assume any of the missing features work based on the design described below. They are later milestones.
+What does **not** exist yet: sending messages and the outbox, the real composer, media upload and rendering, GIF search, PWA install/service-worker support, push notifications, retention, exports, the admin invite/member UI, and the setup/deploy helper scripts. The composer is a disabled placeholder and archived channels show an archived line. Do not assume any of the missing features work based on the design described below. They are later milestones.
 
 ## Requirements
 
@@ -37,7 +39,7 @@ Bothy uses a static frontend plus a small JSON API. There is no server-side rend
 ```text
 Browser (PWA)
   ├── static app shell from Cloudflare Pages
-  ├── local IndexedDB store (key cache now; messages, channels, members, outbox later)
+  ├── local IndexedDB store (key cache, channels, members, messages, read state; outbox later)
   └── client-side crypto (Argon2id, HKDF, XChaCha20, X25519, ML-KEM-768, X-Wing)
              │ HTTPS, ciphertext and opaque seals only
              ▼
@@ -114,7 +116,7 @@ Run these from the repository root. Before `pnpm dev`, complete DEPLOY.md steps 
 
 ## Local database and seed
 
-The current milestone uses D1 for auth, key delivery, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. For a new database:
+The current milestone uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. For a new database:
 
 ```bash
 pnpm wrangler d1 create bothy

@@ -56,6 +56,14 @@ import {
   type AuthContext,
 } from './routes/auth';
 import {
+  channelIdParams,
+  createChannelBody,
+  getChannels,
+  patchChannel,
+  patchChannelBody,
+  postChannel,
+} from './routes/channels';
+import {
   getKeys,
   getKeysPending,
   grantKeysBody,
@@ -260,6 +268,13 @@ const routeEntries: readonly RouteEntry[] = [
   entry('/api/keys/pending', [getRoute(emptyQuery, getKeysPending)]),
   entry('/api/keys/rotate', [postRoute(rotateKeysBody, postKeysRotate)]),
   entry('/api/sync', [getRoute(syncQuery, getSync)]),
+  entry('/api/channels', [
+    getRoute(emptyQuery, getChannels),
+    postRoute(createChannelBody, postChannel),
+  ]),
+  entry('/api/channels/:id', [
+    patchRoute(channelIdParams, patchChannelBody, patchChannel),
+  ]),
 ];
 
 const staticRoutes = new Map<string, RouteEntry>();

@@ -26,6 +26,12 @@ export interface StoredMessage {
   readonly text: string | null;
   readonly media: EnvelopeMedia | null;
   readonly status: MessageStatus;
+  /**
+   * Set when the row could not be opened with a locally held server key (or
+   * the key version is missing). The message still renders, as an honest
+   * "unable to decrypt" placeholder, rather than being dropped.
+   */
+  readonly decryptFailed?: boolean;
 }
 
 export interface StoredChannel {

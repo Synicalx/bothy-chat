@@ -116,6 +116,8 @@ export interface UpdateChannelInput {
   readonly name?: string;
   readonly topic?: string | null;
   readonly position?: number;
+  /** `undefined` leaves the archive state alone; null clears it. */
+  readonly archivedAt?: string | null;
   readonly updatedAt: string;
 }
 

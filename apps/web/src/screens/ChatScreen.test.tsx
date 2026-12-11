@@ -6,7 +6,9 @@ import { POLL_INTERVAL_HIDDEN_MS } from '@bothy/shared/config';
 import type { KeyService } from '../keys/service';
 import type { KeyStatus } from '../keys/types';
 import { renderWithApp } from '../test/app-context';
+import { makeChannel, makeMember, makeSyncState } from '../test/chat-context';
 import type { AppContextValue } from '../state/app';
+import type { SyncState } from '../sync/service';
 import { ChatScreen } from './ChatScreen';
 
 const mocks = vi.hoisted(() => ({
@@ -14,7 +16,16 @@ const mocks = vi.hoisted(() => ({
   maintain: vi.fn(),
   bootstrapFirstKey: vi.fn(),
   setCachedAccountId: vi.fn(),
-  getMembers: vi.fn(),
+  getMessagesForChannel: vi.fn(),
+  markChannelRead: vi.fn(),
+  setLastChannelId: vi.fn(),
+  getLastChannelId: vi.fn(),
+  syncGetState: vi.fn(),
+  syncStart: vi.fn(),
+  syncStop: vi.fn(),
+  syncOnce: vi.fn(),
+  refreshUnread: vi.fn(),
+  syncState: null as SyncState | null,
 }));
 
 vi.mock('../keys/bootstrap', () => ({
@@ -26,9 +37,51 @@ vi.mock('../db/key-store', async (importOriginal) => {
   return { ...actual, setCachedAccountId: mocks.setCachedAccountId };
 });
 
-vi.mock('../api/endpoints', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../api/endpoints')>();
-  return { ...actual, getMembers: mocks.getMembers };
+vi.mock('../messages/store', () => ({
+  getMessagesForChannel: mocks.getMessagesForChannel,
+  markChannelRead: mocks.markChannelRead,
+  setLastChannelId: mocks.setLastChannelId,
+  getLastChannelId: mocks.getLastChannelId,
+}));
+
+vi.mock('../sync/service', () => {
+  class SyncService {
+    getState(): SyncState | null {
+      return mocks.syncGetState();
+    }
+
+    start(onUpdate: (state: SyncState) => void): void {
+      mocks.syncStart(onUpdate);
+      const state = mocks.syncGetState();
+      if (state !== null) {
+        onUpdate(state);
+      }
+    }
+
+    stop(): void {
+      mocks.syncStop();
+    }
+
+    async syncOnce(): Promise<SyncState | null> {
+      mocks.syncOnce();
+      return mocks.syncGetState();
+    }
+
+    async catchUp(): Promise<SyncState | null> {
+      return mocks.syncGetState();
+    }
+
+    async refreshUnread(): Promise<SyncState | null> {
+      mocks.refreshUnread();
+      return mocks.syncGetState();
+    }
+
+    onVisibilityChange(): void {
+      // No polling in the fake.
+    }
+  }
+
+  return { SyncService };
 });
 
 const privateKeyBundle = new Uint8Array(1216).fill(9);
@@ -61,23 +114,42 @@ beforeEach(() => {
   mocks.maintain.mockReset();
   mocks.bootstrapFirstKey.mockReset();
   mocks.setCachedAccountId.mockReset();
-  mocks.getMembers.mockReset();
+  mocks.getMessagesForChannel.mockReset();
+  mocks.markChannelRead.mockReset();
+  mocks.setLastChannelId.mockReset();
+  mocks.getLastChannelId.mockReset();
+  mocks.syncGetState.mockReset();
+  mocks.syncStart.mockReset();
+  mocks.syncStop.mockReset();
+  mocks.syncOnce.mockReset();
+  mocks.refreshUnread.mockReset();
 
   mocks.hydrate.mockResolvedValue(keyStatus());
   mocks.maintain.mockResolvedValue(keyStatus());
   mocks.bootstrapFirstKey.mockResolvedValue(new Uint8Array(32).fill(3));
   mocks.setCachedAccountId.mockResolvedValue(undefined);
-  mocks.getMembers.mockResolvedValue({ members: [] });
+  mocks.getMessagesForChannel.mockResolvedValue([]);
+  mocks.markChannelRead.mockResolvedValue(undefined);
+  mocks.setLastChannelId.mockResolvedValue(undefined);
+  mocks.getLastChannelId.mockResolvedValue(null);
+
+  mocks.syncState = makeSyncState({
+    channels: [makeChannel({ id: 1, name: 'general' })],
+    members: [makeMember({ id: 1, username: 'alex' })],
+    caughtUp: true,
+  });
+  mocks.syncGetState.mockImplementation(() => mocks.syncState);
 
   window.history.replaceState(null, '', '/chat');
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  window.history.replaceState(null, '', '/');
 });
 
-describe('ChatScreen', () => {
-  it('hydrates cached keys after a session-only reload and renders the shell', async () => {
+describe('ChatScreen key onboarding', () => {
+  it('hydrates cached keys after a session-only reload and renders the channel shell', async () => {
     const status = keyStatus();
     mocks.hydrate.mockResolvedValue(status);
     const result = renderChat({
@@ -85,23 +157,15 @@ describe('ChatScreen', () => {
     });
 
     expect(
-      await screen.findByText(/Channels and messages arrive in the next milestone\./),
+      await screen.findByRole('heading', { name: 'general' }),
     ).toBeInTheDocument();
-
-    expect(screen.getByRole('heading', { name: "You're signed in" })).toBeInTheDocument();
-    expect(
-      screen.getByText((_, element) => {
-        return (
-          element?.tagName === 'P' &&
-          element.textContent === "You're signed in as alex."
-        );
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Example Chat')).toBeInTheDocument();
     expect(mocks.hydrate).toHaveBeenCalledWith(null);
     expect(result.context.setKeyStatus).toHaveBeenCalledWith(status);
-    expect(window.location.pathname).toBe('/chat');
+    expect(mocks.syncStart).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/channels/1');
     expect(document.body.textContent).not.toMatch(/version/i);
-    expect(document.body.textContent).not.toMatch(/key/i);
+    expect(document.body.textContent).not.toMatch(/\bkey\b/i);
   });
 
   it('creates version one for an admin and then hydrates again', async () => {
@@ -127,6 +191,7 @@ describe('ChatScreen', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/unlock');
     });
+    expect(mocks.syncStart).not.toHaveBeenCalled();
   });
 
   it('runs maintenance once on mount and then on the interval', async () => {
@@ -157,6 +222,7 @@ describe('ChatScreen', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/waiting');
     });
+    expect(mocks.syncStart).not.toHaveBeenCalled();
   });
 
   it('asks for the password when a seal exists but no bundle is cached', async () => {
@@ -169,6 +235,18 @@ describe('ChatScreen', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/unlock');
     });
+  });
+
+  it('clears the session and returns to login on a 401 from key maintenance', async () => {
+    const { ApiClientError } = await import('../api/transport');
+    mocks.maintain.mockRejectedValue(new ApiClientError('api', 'unauthorized'));
+
+    const result = renderChat({ keyStatus: keyStatus() });
+
+    await waitFor(() => {
+      expect(result.context.setSession).toHaveBeenCalledWith(null);
+    });
+    expect(window.location.pathname).toBe('/login');
   });
 
   it('logs out through the app context and shows a busy label', async () => {
@@ -193,5 +271,33 @@ describe('ChatScreen', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
     });
+  });
+
+  it('starts the sync service only once keys are ready and stops it on unmount', async () => {
+    const { unmount } = renderChat({ keyStatus: keyStatus() });
+
+    await screen.findByRole('heading', { name: 'general' });
+    expect(mocks.syncStart).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(mocks.syncStop).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ChatScreen sync failures', () => {
+  it('clears the session and routes to login when sync reports unauthorized', async () => {
+    mocks.syncState = makeSyncState({
+      channels: [makeChannel({ id: 1, name: 'general' })],
+      members: [makeMember({ id: 1, username: 'alex' })],
+      caughtUp: false,
+      error: 'unauthorized',
+    });
+
+    const result = renderChat({ keyStatus: keyStatus() });
+
+    await waitFor(() => {
+      expect(result.context.setSession).toHaveBeenCalledWith(null);
+    });
+    expect(window.location.pathname).toBe('/login');
   });
 });

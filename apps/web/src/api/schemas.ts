@@ -1,4 +1,7 @@
 import type {
+  ChannelSummary,
+  ChannelsResponse,
+  CreateChannelResponse,
   GrantSealsResponse,
   KeysPendingResponse,
   KeysResponse,
@@ -7,6 +10,9 @@ import type {
 } from '@bothy/shared';
 import { ROTATION_STATES } from '@bothy/shared';
 import {
+  CHANNEL_NAME_MAX_LENGTH,
+  CHANNEL_NAME_MIN_LENGTH,
+  CHANNEL_TOPIC_MAX_LENGTH,
   KEY_SUITE,
   MAX_SEALS_PER_REQUEST,
   PAGE_SIZE,
@@ -240,6 +246,47 @@ export const syncSinceInput = safeNonNegative;
 export const syncLimitInput = safePositive.max(PAGE_SIZE);
 
 /* -------------------------------------------------------------------------- */
+/* Channel requests                                                           */
+/* -------------------------------------------------------------------------- */
+
+export const channelIdInput = safePositive;
+
+/**
+ * Channel names are normalized exactly like usernames: trim, lowercase, then
+ * check the slug shape. The server also stores the normalized form.
+ */
+export const channelNameInput = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(CHANNEL_NAME_MIN_LENGTH)
+  .max(CHANNEL_NAME_MAX_LENGTH)
+  .regex(/^[a-z0-9-]+$/, {
+    message: 'Channel name must be lowercase letters, digits, or dashes',
+  });
+
+export const channelTopicInput = z
+  .string()
+  .max(CHANNEL_TOPIC_MAX_LENGTH)
+  .nullable();
+
+export const createChannelInput = z.strictObject({
+  name: channelNameInput,
+  topic: channelTopicInput.optional(),
+});
+
+export const patchChannelInput = z
+  .strictObject({
+    name: channelNameInput.optional(),
+    topic: channelTopicInput.optional(),
+    position: safeNonNegative.optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one channel field is required',
+  });
+
+/* -------------------------------------------------------------------------- */
 /* Response schemas                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -307,6 +354,23 @@ const memberSummaryResponse = z.strictObject({
 export const membersResponse = z.strictObject({
   members: z.array(memberSummaryResponse),
 }) satisfies z.ZodType<{ readonly members: readonly MemberSummary[] }>;
+
+export const channelSummaryResponse = z.strictObject({
+  id: safePositive,
+  name: z.string().min(1).max(CHANNEL_NAME_MAX_LENGTH),
+  topic: z.string().max(CHANNEL_TOPIC_MAX_LENGTH).nullable(),
+  position: safeNonNegative,
+  archivedAt: z.string().min(1).nullable(),
+}) satisfies z.ZodType<ChannelSummary>;
+
+export const channelsResponse = z.strictObject({
+  channels: z.array(channelSummaryResponse),
+}) satisfies z.ZodType<ChannelsResponse>;
+
+export const createChannelResponse = z.strictObject({
+  id: safePositive,
+  name: z.string().min(1).max(CHANNEL_NAME_MAX_LENGTH),
+}) satisfies z.ZodType<CreateChannelResponse>;
 
 export const keysResponse = z.strictObject({
   keyVersion: safeNonNegative,

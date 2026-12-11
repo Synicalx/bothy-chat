@@ -136,6 +136,44 @@ export interface RotateKeysResponse {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Channels                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** One channel row from GET /api/channels. Archived channels are included. */
+export interface ChannelSummary {
+  readonly id: number;
+  readonly name: string;
+  readonly topic: string | null;
+  readonly position: number;
+  readonly archivedAt: string | null;
+}
+
+/** GET /api/channels */
+export interface ChannelsResponse {
+  readonly channels: readonly ChannelSummary[];
+}
+
+/** POST /api/channels */
+export interface CreateChannelRequest {
+  readonly name: string;
+  readonly topic?: string | null;
+}
+
+/** POST /api/channels */
+export interface CreateChannelResponse {
+  readonly id: number;
+  readonly name: string;
+}
+
+/** PATCH /api/channels/:id. Any subset of fields may be sent. */
+export interface PatchChannelRequest {
+  readonly name?: string;
+  readonly topic?: string | null;
+  readonly position?: number;
+  readonly archived?: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Sync                                                                       */
 /* -------------------------------------------------------------------------- */
 

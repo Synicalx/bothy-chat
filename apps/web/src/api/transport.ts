@@ -83,12 +83,30 @@ export async function postJson(
   body: unknown,
   options: RequestOptions = {},
 ): Promise<unknown> {
+  return sendJson('POST', path, body, options);
+}
+
+/** PATCH variant of `postJson`. Used by admin channel edits. */
+export async function patchJson(
+  path: string,
+  body: unknown,
+  options: RequestOptions = {},
+): Promise<unknown> {
+  return sendJson('PATCH', path, body, options);
+}
+
+async function sendJson(
+  method: 'POST' | 'PATCH',
+  path: string,
+  body: unknown,
+  options: RequestOptions,
+): Promise<unknown> {
   const payload = JSON.stringify(body);
   let response: Response;
 
   try {
     response = await fetch(path, {
-      method: 'POST',
+      method,
       headers: {
         ...options.headers,
         'Content-Type': 'application/json',
