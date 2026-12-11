@@ -174,6 +174,26 @@ export interface PatchChannelRequest {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Messages                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** POST /api/messages. The server stamps sender_id from the session. */
+export interface SendMessageRequest {
+  readonly id: string;
+  readonly channelId: number;
+  readonly keyVersion: number;
+  /** Base64 of the `0x01` blob. Max 64KB decoded. */
+  readonly ciphertext: string;
+}
+
+/** POST /api/messages. Idempotent on `id`. */
+export interface SendMessageResponse {
+  readonly seq: number;
+  readonly createdAt: string;
+  readonly keyVersion: number;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Sync                                                                       */
 /* -------------------------------------------------------------------------- */
 

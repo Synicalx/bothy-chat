@@ -1,7 +1,8 @@
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
-import type { StoredChannel, StoredMessage } from '../db/idb';
+import type { StoredChannel, StoredMessage, StoredOutboxItem } from '../db/idb';
 import type { SyncError } from '../sync/service';
+import { Composer } from './Composer';
 import { MenuButton } from './Drawer';
 import { OfflineBanner } from './OfflineBanner';
 import { Timeline } from './Timeline';
@@ -9,13 +10,20 @@ import { Timeline } from './Timeline';
 interface ChannelViewProps {
   readonly channel: StoredChannel;
   readonly messages: readonly StoredMessage[];
+  readonly outboxItems: readonly StoredOutboxItem[];
   readonly senderNames: ReadonlyMap<number, string>;
   readonly currentAccountId: number;
   readonly syncing: boolean;
   readonly caughtUp: boolean;
+  readonly sending: boolean;
+  readonly canSend: boolean;
+  readonly sendNotice: ReactNode;
   readonly error: SyncError;
   readonly drawerOpen: boolean;
   readonly onOpenDrawer: () => void;
+  readonly onSend: (text: string) => Promise<void>;
+  readonly onRetry: (id: string) => void;
+  readonly onRemove: (id: string) => void;
   readonly menuButtonRef: RefObject<HTMLButtonElement | null>;
 }
 
@@ -23,13 +31,20 @@ interface ChannelViewProps {
 export function ChannelView({
   channel,
   messages,
+  outboxItems,
   senderNames,
   currentAccountId,
   syncing,
   caughtUp,
+  sending,
+  canSend,
+  sendNotice,
   error,
   drawerOpen,
   onOpenDrawer,
+  onSend,
+  onRetry,
+  onRemove,
   menuButtonRef,
 }: ChannelViewProps) {
   const archived = channel.archivedAt !== null;
@@ -60,29 +75,23 @@ export function ChannelView({
       <Timeline
         channelId={channel.id}
         messages={messages}
+        outboxItems={outboxItems}
         senderNames={senderNames}
         currentAccountId={currentAccountId}
         topic={channel.topic}
+        onRetry={onRetry}
+        onRemove={onRemove}
       />
 
       {archived ? (
         <p className="composer-archived">This channel is archived.</p>
       ) : (
-        <div className="composer">
-          <div className="composer-row">
-            <input
-              type="text"
-              className="composer-input"
-              aria-label="Message"
-              placeholder="Write a message"
-              disabled
-            />
-            <button type="button" disabled>
-              Send
-            </button>
-          </div>
-          <p className="composer-note">Sending arrives in the next milestone.</p>
-        </div>
+        <Composer
+          canSend={canSend}
+          sending={sending}
+          notice={sendNotice}
+          onSend={onSend}
+        />
       )}
     </section>
   );

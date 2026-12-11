@@ -33,6 +33,17 @@ export const IMAGE_QUALITY = 0.85;
 export const MEDIA_FRAMING_BYTES = 1_024;
 
 /* -------------------------------------------------------------------------- */
+/* Messaging and outbox                                                       */
+/* -------------------------------------------------------------------------- */
+
+/** First retry delay after a failed send; doubles each attempt. */
+export const OUTBOX_RETRY_BASE_MS = 1_000;
+/** Retry delay cap. */
+export const OUTBOX_RETRY_MAX_MS = 60_000;
+/** Consecutive messages from one sender inside this window form a group. */
+export const SENDER_GROUP_WINDOW_MS = 5 * 60_000;
+
+/* -------------------------------------------------------------------------- */
 /* Password hashing and auth                                                  */
 /* -------------------------------------------------------------------------- */
 

@@ -21,20 +21,25 @@ import {
   type PublicAccount,
 } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
+import { AppLink } from '../components/AppLink';
 import { ChannelDialog } from '../components/ChannelDialog';
 import { ChannelSidebar } from '../components/ChannelSidebar';
 import { ChannelView } from '../components/ChannelView';
 import { Drawer, MenuButton } from '../components/Drawer';
 import { sortChannelsForSidebar } from '../components/ChannelList';
-import { setCachedAccountId } from '../db/key-store';
+import { idbKeyStore, setCachedAccountId } from '../db/key-store';
 import type {
   StoredChannel,
   StoredMember,
   StoredMessage,
+  StoredOutboxItem,
 } from '../db/idb';
 import { bootstrapFirstKey } from '../keys/bootstrap';
 import { KeyServiceError, type KeyService } from '../keys/service';
 import type { KeyStatus } from '../keys/types';
+import { buildTextEnvelope } from '../messages/build';
+import { removeOutboxItem } from '../messages/outbox';
+import { OutboxSender, type OutboxState } from '../messages/sender';
 import {
   getLastChannelId,
   getMessagesForChannel,
@@ -42,18 +47,21 @@ import {
   setLastChannelId,
 } from '../messages/store';
 import { navigate, useRoute } from '../router';
-import { useApp, type SessionState } from '../state/app';
-import { useSyncService } from '../sync/useSync';
+import { useApp, type KeyMaterial, type SessionState } from '../state/app';
+import { createSendKeys } from '../state/send-keys';
+import { useTransportState } from '../state/use-transport';
 import {
   SyncService,
   type SyncError,
   type SyncState,
 } from '../sync/service';
+import { PollingTransport } from '../transport/polling';
 
 type Phase = 'checking' | 'ready' | 'error' | 'redirecting';
 
 const EMPTY_MEMBERS: readonly StoredMember[] = [];
 const EMPTY_UNREAD: ReadonlyMap<number, number> = new Map();
+const EMPTY_OUTBOX: readonly StoredOutboxItem[] = [];
 
 function isUnauthorized(error: unknown): boolean {
   return (
@@ -87,7 +95,7 @@ function parseChannelId(value: string | undefined): number | null {
  * waiting when there is nothing to read, and keep the maintenance loop running
  * so grants and rotations finish. It never shows a key version or per-device
  * key state. The inner shell, mounted only once keys are ready, owns the single
- * `SyncService`.
+ * `PollingTransport` (and with it the sync loop and outbox sender).
  */
 export function ChatScreen() {
   const {
@@ -245,6 +253,8 @@ export function ChatScreen() {
         config={config}
         account={session.account}
         keyService={keyService}
+        keyMaterial={keyMaterial}
+        setKeyStatus={setKeyStatus}
         setSession={setSession}
         logout={handleLogout}
       />
@@ -302,34 +312,97 @@ interface SyncShellProps {
   readonly config: PublicConfig;
   readonly account: PublicAccount;
   readonly keyService: KeyService;
+  readonly keyMaterial: KeyMaterial;
+  readonly setKeyStatus: (status: KeyStatus) => void;
   readonly setSession: (session: SessionState | null) => void;
   readonly logout: () => Promise<void>;
 }
 
 /**
  * Mounted only after the device holds a key. This is the one owner of the
- * `SyncService`: the service starts here and stops when this component unmounts.
+ * `PollingTransport`, which in turn owns the sync loop and the outbox sender.
+ * The transport starts here and stops when this component unmounts.
+ *
+ * A dead session returns to login from either loop. A queued send with no
+ * local key routes to unlock once, without losing the queued plaintext.
  */
-function SyncShell({
+export function SyncShell({
   config,
   account,
   keyService,
+  keyMaterial,
+  setKeyStatus,
   setSession,
   logout,
 }: SyncShellProps) {
-  const service = useMemo(
+  const [logoutBusy, setLogoutBusy] = useState(false);
+
+  // The bundle can arrive after this shell mounts (a session-only reload).
+  // A ref keeps the adapter stable so the transport is not rebuilt each render.
+  const bundleRef = useRef<Uint8Array | null>(keyMaterial.privateKeyBundle);
+  useEffect(() => {
+    bundleRef.current = keyMaterial.privateKeyBundle;
+  }, [keyMaterial.privateKeyBundle]);
+
+  const didRouteUnlock = useRef(false);
+  const routeToUnlock = useCallback((): void => {
+    if (didRouteUnlock.current) {
+      return;
+    }
+    didRouteUnlock.current = true;
+    navigate('/unlock');
+  }, []);
+
+  const sendKeys = useMemo(
+    () =>
+      createSendKeys({
+        getCachedKeyVersion: () => idbKeyStore.getCachedKeyVersion(),
+        getServerKey: (version) => keyService.getServerKey(version),
+        refresh: (privateKeyBundle) => keyService.refresh(privateKeyBundle),
+        getPrivateKeyBundle: () => bundleRef.current,
+        onStatus: (status) => setKeyStatus(status),
+        onNeedsUnlock: routeToUnlock,
+      }),
+    [keyService, setKeyStatus, routeToUnlock],
+  );
+
+  const sender = useMemo(
+    () => new OutboxSender(endpointsApi, sendKeys),
+    [sendKeys],
+  );
+  const sync = useMemo(
     () => new SyncService(endpointsApi, keyService),
     [keyService],
   );
-  const sync = useSyncService(service);
-  const [logoutBusy, setLogoutBusy] = useState(false);
+  const transport = useMemo(
+    () => new PollingTransport(sync, sender),
+    [sync, sender],
+  );
+  const state = useTransportState(transport);
 
   useEffect(() => {
-    if (sync?.error === 'unauthorized') {
+    if (state?.sync.error === 'unauthorized') {
       setSession(null);
       navigate('/login');
     }
-  }, [sync?.error, setSession]);
+  }, [state?.sync.error, setSession]);
+
+  useEffect(() => {
+    if (state?.outbox.lastError === 'unauthorized') {
+      setSession(null);
+      navigate('/login');
+    }
+  }, [state?.outbox.lastError, setSession]);
+
+  useEffect(() => {
+    if (state?.outbox.needsUnlock !== true) {
+      didRouteUnlock.current = false;
+      return;
+    }
+    if (bundleRef.current === null) {
+      routeToUnlock();
+    }
+  }, [state?.outbox.needsUnlock, routeToUnlock]);
 
   const handleLogout = useCallback(async (): Promise<void> => {
     setLogoutBusy(true);
@@ -340,12 +413,26 @@ function SyncShell({
     }
   }, [logout]);
 
+  const canSend = state?.outbox.needsUnlock !== true;
+  const sendNotice =
+    state?.outbox.needsUnlock === true ? (
+      <>
+        Unlock this device to send messages.{' '}
+        <AppLink href="/unlock">Unlock</AppLink>
+      </>
+    ) : null;
+
   return (
     <ChannelShell
       config={config}
       account={account}
-      sync={sync}
-      controller={service}
+      sync={state?.sync ?? null}
+      controller={sync}
+      outbox={state?.outbox ?? null}
+      transport={transport}
+      sender={sender}
+      canSend={canSend}
+      sendNotice={sendNotice}
       onLogout={handleLogout}
       logoutBusy={logoutBusy}
     />
@@ -363,6 +450,11 @@ export interface ChannelShellProps {
   readonly account: PublicAccount;
   readonly sync: SyncState | null;
   readonly controller: ChannelController | null;
+  readonly outbox: OutboxState | null;
+  readonly transport: Pick<PollingTransport, 'send'> | null;
+  readonly sender: Pick<OutboxSender, 'retry' | 'drain'> | null;
+  readonly canSend: boolean;
+  readonly sendNotice: ReactNode;
   readonly onLogout: () => void | Promise<void>;
   readonly logoutBusy: boolean;
 }
@@ -381,6 +473,11 @@ export function ChannelShell({
   account,
   sync,
   controller,
+  outbox,
+  transport,
+  sender,
+  canSend,
+  sendNotice,
   onLogout,
   logoutBusy,
 }: ChannelShellProps) {
@@ -414,6 +511,19 @@ export function ChannelShell({
     selectedId !== null && messageState?.channelId === selectedId
       ? messageState.rows
       : [];
+
+  const outboxItems = useMemo(() => {
+    if (selectedId === null) {
+      return EMPTY_OUTBOX;
+    }
+    return (outbox?.items ?? EMPTY_OUTBOX).filter(
+      (item) => item.channelId === selectedId,
+    );
+  }, [outbox?.items, selectedId]);
+
+  // Only reload history when the outbox set changes (a send completed or a row
+  // was removed), not when the sender refreshes an identical empty list.
+  const outboxKey = outboxItems.map((item) => item.id).join(',');
 
   const loaded =
     sync !== null &&
@@ -524,7 +634,7 @@ export function ChannelShell({
     return () => {
       active = false;
     };
-  }, [selectedId, sync?.lastSeq, controller]);
+  }, [selectedId, sync?.lastSeq, controller, outboxKey]);
 
   // A navigation from the drawer closes the drawer.
   useEffect(() => {
@@ -555,6 +665,51 @@ export function ChannelShell({
     setDialog({ mode: 'edit', channel });
     setDrawerOpen(false);
   }, []);
+
+  const handleSend = useCallback(
+    async (text: string): Promise<void> => {
+      if (selectedId === null || transport === null) {
+        throw new Error('No active channel');
+      }
+      const envelope = buildTextEnvelope({
+        channelId: selectedId,
+        senderId: account.id,
+        text,
+      });
+      await transport.send(envelope);
+    },
+    [selectedId, transport, account.id],
+  );
+
+  const handleRetry = useCallback(
+    (id: string): void => {
+      if (sender === null) {
+        return;
+      }
+      void sender.retry(id).catch(() => {
+        // The outbox state carries the failure; never log the envelope.
+      });
+    },
+    [sender],
+  );
+
+  const handleRemove = useCallback(
+    (id: string): void => {
+      void (async () => {
+        try {
+          await removeOutboxItem(id);
+        } catch {
+          return;
+        }
+        try {
+          await sender?.drain();
+        } catch {
+          // The row is gone locally; a failed drain only delays the state.
+        }
+      })();
+    },
+    [sender],
+  );
 
   const isAdmin = account.role === 'admin';
   const error: SyncError = sync?.error ?? null;
@@ -588,13 +743,20 @@ export function ChannelShell({
           <ChannelView
             channel={selected}
             messages={messages}
+            outboxItems={outboxItems}
             senderNames={senderNames}
             currentAccountId={account.id}
             syncing={sync?.syncing ?? false}
             caughtUp={sync?.caughtUp ?? false}
+            sending={outbox?.sending ?? false}
+            canSend={canSend}
+            sendNotice={sendNotice}
             error={error}
             drawerOpen={drawerOpen}
             onOpenDrawer={() => setDrawerOpen(true)}
+            onSend={handleSend}
+            onRetry={handleRetry}
+            onRemove={handleRemove}
             menuButtonRef={menuButtonRef}
           />
         ) : channels.length === 0 && loaded ? (

@@ -71,6 +71,7 @@ import {
   postKeysRotate,
   rotateKeysBody,
 } from './routes/keys';
+import { postMessage, sendMessageBody } from './routes/messages';
 import { getSync, syncQuery } from './routes/sync';
 import { jsonError, jsonResponse, rateLimited } from './http';
 
@@ -268,6 +269,7 @@ const routeEntries: readonly RouteEntry[] = [
   entry('/api/keys/pending', [getRoute(emptyQuery, getKeysPending)]),
   entry('/api/keys/rotate', [postRoute(rotateKeysBody, postKeysRotate)]),
   entry('/api/sync', [getRoute(syncQuery, getSync)]),
+  entry('/api/messages', [postRoute(sendMessageBody, postMessage)]),
   entry('/api/channels', [
     getRoute(emptyQuery, getChannels),
     postRoute(createChannelBody, postChannel),

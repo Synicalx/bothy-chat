@@ -6,6 +6,7 @@ import type {
   KeysPendingResponse,
   KeysResponse,
   RotateKeysResponse,
+  SendMessageResponse,
   SyncResponse,
 } from '@bothy/shared';
 import { ROTATION_STATES } from '@bothy/shared';
@@ -14,6 +15,7 @@ import {
   CHANNEL_NAME_MIN_LENGTH,
   CHANNEL_TOPIC_MAX_LENGTH,
   KEY_SUITE,
+  MAX_MESSAGE_CIPHERTEXT_BYTES,
   MAX_SEALS_PER_REQUEST,
   PAGE_SIZE,
   TOTP_DIGITS,
@@ -21,10 +23,13 @@ import {
   USERNAME_MIN_LENGTH,
 } from '@bothy/shared/config';
 import {
+  BLOB_VERSION,
   HYBRID_PUBLIC_KEY_BYTES,
+  NONCE_BYTES,
   SEAL_BYTES,
   SEAL_SUITE_XWING_V1,
   SEAL_VERSION,
+  TAG_BYTES,
   WRAPPED_PRIVATE_KEY_BYTES,
   base64ToBytes,
   decodeBase32,
@@ -246,6 +251,43 @@ export const syncSinceInput = safeNonNegative;
 export const syncLimitInput = safePositive.max(PAGE_SIZE);
 
 /* -------------------------------------------------------------------------- */
+/* Message requests                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The smallest possible `0x01` message blob: version byte, nonce, and tag with
+ * an empty plaintext. Length is derived from the shared framing constants, not
+ * spelled out here.
+ */
+const MIN_MESSAGE_CIPHERTEXT_BYTES = 1 + NONCE_BYTES + TAG_BYTES;
+
+/**
+ * A send body carries an already-encrypted envelope, so it validates shape and
+ * framing only. The bytes are decoded before the fetch, so a malformed or
+ * oversized blob never reaches the network.
+ */
+export const sendMessageInput = z.strictObject({
+  id: z.uuid(),
+  channelId: safePositive,
+  keyVersion: safePositive,
+  ciphertext: z.string().refine(
+    (value) => {
+      const bytes = base64ToBytes(value);
+      return (
+        bytes !== null &&
+        bytes.length >= MIN_MESSAGE_CIPHERTEXT_BYTES &&
+        bytes.length <= MAX_MESSAGE_CIPHERTEXT_BYTES &&
+        bytes[0] === BLOB_VERSION
+      );
+    },
+    {
+      message:
+        'ciphertext must be a base64 0x01 blob within the message size limit',
+    },
+  ),
+});
+
+/* -------------------------------------------------------------------------- */
 /* Channel requests                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -425,3 +467,9 @@ export const syncResponse = z.strictObject({
   rotationState: rotationStateSchema,
   grantsPending: z.boolean(),
 }) satisfies z.ZodType<SyncResponse>;
+
+export const sendMessageResponse = z.strictObject({
+  seq: safePositive,
+  createdAt: z.string().min(1),
+  keyVersion: safePositive,
+}) satisfies z.ZodType<SendMessageResponse>;

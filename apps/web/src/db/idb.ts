@@ -15,6 +15,18 @@ export type MessageStatus = 'sent' | 'pending';
 export type MemberRole = 'admin' | 'member';
 export type MemberStatus = 'active' | 'disabled';
 
+/**
+ * Why the last send attempt failed, per outbox row. `network` and `other` are
+ * retryable with backoff; `channel_archived` is terminal until a manual retry;
+ * `unauthorized` and `key_rotation_required` are surfaced to the UI.
+ */
+export type OutboxError =
+  | 'network'
+  | 'unauthorized'
+  | 'channel_archived'
+  | 'key_rotation_required'
+  | 'other';
+
 export interface StoredMessage {
   readonly seq: number;
   readonly id: string;
@@ -58,6 +70,9 @@ export interface StoredOutboxItem {
   readonly attempts: number;
   /** Epoch milliseconds. */
   readonly nextAttemptAt: number;
+  /** ISO 8601. Defaults to the envelope's `sentAt`. */
+  readonly createdAt?: string;
+  readonly lastError?: OutboxError;
 }
 
 export interface StoredMedia {

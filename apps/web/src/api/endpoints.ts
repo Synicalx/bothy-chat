@@ -9,6 +9,8 @@ import type {
   PatchChannelRequest,
   RotateKeysResponse,
   RotateSeal,
+  SendMessageRequest,
+  SendMessageResponse,
   SyncResponse,
 } from '@bothy/shared';
 import { ApiClientError, getJson, patchJson, postJson } from './transport';
@@ -37,6 +39,8 @@ import {
   rotateKeysInput,
   rotateKeysResponse,
   saltResponse,
+  sendMessageInput,
+  sendMessageResponse,
   sessionResponse,
   setupAccountInput,
   setupAccountResponse,
@@ -219,6 +223,17 @@ export async function rotateKeys(
 ): Promise<RotateKeysResponse> {
   const body = parseInput(rotateKeysInput, { fromVersion, toVersion, seals });
   return postParsed('/api/keys/rotate', body, rotateKeysResponse);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Messages                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export async function sendMessage(
+  input: SendMessageRequest,
+): Promise<SendMessageResponse> {
+  const body = parseInput(sendMessageInput, input);
+  return postParsed('/api/messages', body, sendMessageResponse);
 }
 
 /* -------------------------------------------------------------------------- */

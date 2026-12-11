@@ -1,8 +1,8 @@
-# Deploying Bothy (M4 channels and sync)
+# Deploying Bothy (M5 messaging and outbox)
 
-This is the fresh-clone deployment path for the **M4 channels and sync** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the initial schema, and optionally loads the development seed.
+This is the fresh-clone deployment path for the **M5 messaging and outbox** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the initial schema, and optionally loads the development seed.
 
-M4 is still not a working chat server. The Worker has the auth, invite, reset, key-delivery, channels, and sync API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, local unread badges, and a read-only decrypted timeline. You cannot send a message yet; the composer is a placeholder until M5. Later milestones add the rest.
+M5 is a working text chat server. The Worker has the auth, invite, reset, key-delivery, channels, sync, and message-send API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, and a working composer with a plaintext outbox, retry, and rotation recovery. Media, GIFs, push, retention, and the admin invite/member UI are later milestones.
 
 All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist yet; they are a later milestone. Do not invent or substitute undocumented scripts.
 
@@ -278,12 +278,12 @@ Expected: HTTP 200 and an HTML response from Pages.
 2. Enter the `SETUP_TOKEN`, choose a username, and set a password of at least 12 characters.
 3. Scan the authenticator QR code or enter the secret by hand, then enter the current 6 digit code.
 4. After the account is created, sign in with a **fresh** authenticator code. The setup code is already consumed.
-5. The first admin login creates server key version 1 and lands on the channel list. Use the `+` button to create the first channel. The timeline is read-only with a placeholder composer until M5.
+5. The first admin login creates server key version 1 and lands on the channel list. Use the `+` button to create the first channel, then send a message from the composer. It should appear in the timeline and on any other open signed-in tab within a poll.
 6. If you reload in a new tab, the cached key is used. A cleared device shows the unlock screen and asks for the password only.
 
 A second member needs an invite. The invite API exists, but the admin invite UI arrives with the later admin screens. Until then, create an invite with `POST /api/invites` and a fresh `X-TOTP-Code` header, then open the returned `/join#<code>` link. The new member waits on the waiting screen until an open member with the key lets them in.
 
-Do not expect to send messages in M4. The composer is a placeholder; sending and the outbox arrive in M5.
+Text messaging works in M5. Media attachments and GIFs arrive in the next milestones; their timeline rows show a placeholder for now.
 
 ## Troubleshooting
 
@@ -312,8 +312,8 @@ Do not expect to send messages in M4. The composer is a placeholder; sending and
 - If a secret leaks, treat the instance as compromised: rotate it, redeploy, and review access. `TOTP_ENC_KEY` is special; changing it requires a planned re-encryption migration.
 - The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
 
-## After M4
+## After M5
 
-M4 adds channels on top of the M2 auth and M3 keys work: the channel list in the sidebar and mobile drawer, admin create/rename/topic/reorder/archive, the `/api/sync` cursor client, the local channel/message cache, unread badges, and a read-only decrypted timeline. The composer is intentionally a placeholder until M5.
+M5 adds messaging on top of the M2 auth, M3 keys, and M4 channels work: `POST /api/messages`, the plaintext outbox, send-time encryption, retry with backoff, rotation re-encryption, pending and failed states, sender grouping, and the real composer. It is a working text chat server.
 
-Later milestones add messaging and the outbox (M5), media, GIFs, push, retention, the admin invite/member UI, and the optional setup/deploy scripts. Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, and no way to send a message from the UI.
+Later milestones add encrypted media (M6), GIFs (M7), the PWA and push (M8), hardening and retention (M9), and the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, and encrypted text messages you can send and receive.

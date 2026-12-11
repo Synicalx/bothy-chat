@@ -8,6 +8,8 @@ import {
   makeChannel,
   makeMember,
   makeMessage,
+  makeOutboxItem,
+  makeOutboxState,
   makeSyncState,
 } from '../test/chat-context';
 import {
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   getLastChannelId: vi.fn(),
   createChannel: vi.fn(),
   patchChannel: vi.fn(),
+  removeOutboxItem: vi.fn(),
 }));
 
 vi.mock('../messages/store', () => ({
@@ -30,6 +33,10 @@ vi.mock('../messages/store', () => ({
   markChannelRead: mocks.markChannelRead,
   setLastChannelId: mocks.setLastChannelId,
   getLastChannelId: mocks.getLastChannelId,
+}));
+
+vi.mock('../messages/outbox', () => ({
+  removeOutboxItem: mocks.removeOutboxItem,
 }));
 
 vi.mock('../api/endpoints', async (importOriginal) => {
@@ -69,6 +76,13 @@ interface RenderOptions extends Partial<ChannelShellProps> {
 
 function renderShell(overrides: RenderOptions = {}) {
   const controller = overrides.controller ?? makeController();
+  const transport = overrides.transport ?? {
+    send: vi.fn(async () => undefined),
+  };
+  const sender = overrides.sender ?? {
+    retry: vi.fn(async () => makeOutboxState()),
+    drain: vi.fn(async () => makeOutboxState()),
+  };
   const props: ChannelShellProps = {
     config: testConfig,
     account: adminAccount,
@@ -78,12 +92,17 @@ function renderShell(overrides: RenderOptions = {}) {
       caughtUp: true,
     }),
     controller,
+    outbox: makeOutboxState(),
+    transport,
+    sender,
+    canSend: true,
+    sendNotice: null,
     onLogout: vi.fn(),
     logoutBusy: false,
     ...overrides,
   };
 
-  return { ...render(<ChannelShell {...props} />), controller, props };
+  return { ...render(<ChannelShell {...props} />), controller, props, transport, sender };
 }
 
 beforeEach(() => {
@@ -93,6 +112,7 @@ beforeEach(() => {
   mocks.getLastChannelId.mockResolvedValue(null);
   mocks.createChannel.mockResolvedValue({ id: 9, name: 'new' });
   mocks.patchChannel.mockResolvedValue(undefined);
+  mocks.removeOutboxItem.mockResolvedValue(undefined);
   window.history.replaceState(null, '', '/chat');
 });
 
@@ -271,15 +291,15 @@ describe('ChannelShell channel content', () => {
     expect(await screen.findByText('Nothing here yet.')).toBeInTheDocument();
   });
 
-  it('renders the disabled composer on an active channel', () => {
+  it('renders an enabled composer on an active channel', () => {
     window.history.replaceState(null, '', '/channels/1');
     renderShell();
 
-    expect(screen.getByLabelText('Message')).toBeDisabled();
+    expect(screen.getByLabelText('Message')).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(
-      screen.getByText('Sending arrives in the next milestone.'),
-    ).toBeInTheDocument();
+      screen.queryByText('Sending arrives in the next milestone.'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the offline banner and catch-up line during a network failure', () => {
@@ -298,6 +318,78 @@ describe('ChannelShell channel content', () => {
       screen.getByText("You're offline. Showing saved messages."),
     ).toBeInTheDocument();
     expect(screen.getByText('Catching up…')).toBeInTheDocument();
+  });
+});
+
+describe('ChannelShell sending', () => {
+  it('sends in the selected channel with the signed-in sender', async () => {
+    window.history.replaceState(null, '', '/channels/2');
+    const user = userEvent.setup();
+    const { transport } = renderShell();
+
+    await user.type(screen.getByLabelText('Message'), 'hello there{Enter}');
+
+    await waitFor(() => expect(transport.send).toHaveBeenCalledTimes(1));
+    expect(transport.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channelId: 2,
+        senderId: 1,
+        kind: 'text',
+        text: 'hello there',
+      }),
+    );
+  });
+
+  it('shows only the selected channel outbox rows', () => {
+    window.history.replaceState(null, '', '/channels/2');
+    renderShell({
+      outbox: makeOutboxState({
+        items: [
+          makeOutboxItem({ channelId: 1, text: 'channel one pending' }),
+          makeOutboxItem({ channelId: 2, text: 'channel two pending' }),
+        ],
+      }),
+    });
+
+    expect(screen.getByText('channel two pending')).toBeInTheDocument();
+    expect(screen.queryByText('channel one pending')).not.toBeInTheDocument();
+  });
+
+  it('retries and removes a failed outbox row', async () => {
+    window.history.replaceState(null, '', '/channels/1');
+    const user = userEvent.setup();
+    const item = makeOutboxItem({
+      channelId: 1,
+      text: 'stuck',
+      lastError: 'network',
+    });
+    const { sender } = renderShell({
+      outbox: makeOutboxState({ items: [item] }),
+    });
+
+    expect(screen.getByText('stuck')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(sender.retry).toHaveBeenCalledWith(item.id);
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() =>
+      expect(mocks.removeOutboxItem).toHaveBeenCalledWith(item.id),
+    );
+    await waitFor(() => expect(sender.drain).toHaveBeenCalled());
+  });
+
+  it('shows the unlock notice when sending is blocked', () => {
+    window.history.replaceState(null, '', '/channels/1');
+    renderShell({
+      canSend: false,
+      sendNotice: 'Unlock this device to send messages.',
+    });
+
+    expect(
+      screen.getByText('Unlock this device to send messages.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toBeDisabled();
   });
 });
 

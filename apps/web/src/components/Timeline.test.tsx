@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 
-import { makeMessage } from '../test/chat-context';
+import { makeMessage, makeOutboxItem } from '../test/chat-context';
 import { Timeline } from './Timeline';
 
 const names = new Map([
@@ -130,6 +131,208 @@ describe('Timeline', () => {
       />,
     );
 
+    expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
+  });
+
+  it('groups consecutive messages from one sender inside five minutes', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 1,
+            senderId: 2,
+            text: 'first',
+            sentAt: '2026-12-11T09:00:00.000Z',
+          }),
+          makeMessage({
+            seq: 2,
+            senderId: 2,
+            text: 'second',
+            sentAt: '2026-12-11T09:03:00.000Z',
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+      />,
+    );
+
+    expect(screen.getAllByText('sam')).toHaveLength(1);
+    expect(screen.getByText('first')).toBeInTheDocument();
+    expect(screen.getByText('second')).toBeInTheDocument();
+  });
+
+  it('starts a new group after a five minute gap', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 1,
+            senderId: 2,
+            text: 'first',
+            sentAt: '2026-12-11T09:00:00.000Z',
+          }),
+          makeMessage({
+            seq: 2,
+            senderId: 2,
+            text: 'second',
+            sentAt: '2026-12-11T09:06:00.000Z',
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+      />,
+    );
+
+    expect(screen.getAllByText('sam')).toHaveLength(2);
+  });
+
+  it('starts a new group when the sender changes', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[
+          makeMessage({
+            seq: 1,
+            senderId: 2,
+            text: 'from sam',
+            sentAt: '2026-12-11T09:00:00.000Z',
+          }),
+          makeMessage({
+            seq: 2,
+            senderId: 1,
+            text: 'from alex',
+            sentAt: '2026-12-11T09:01:00.000Z',
+          }),
+        ]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+      />,
+    );
+
+    expect(screen.getAllByText('sam')).toHaveLength(1);
+    expect(screen.getAllByText('alex')).toHaveLength(1);
+  });
+
+  it('renders a pending outbox row with the clock state', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        outboxItems={[
+          makeOutboxItem({ channelId: 1, senderId: 1, text: 'queued text' }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('queued text')).toBeInTheDocument();
+    expect(screen.getByText('Sending…')).toBeInTheDocument();
+  });
+
+  it('renders a failed row with retry and remove', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const onRemove = vi.fn();
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        outboxItems={[
+          makeOutboxItem({
+            channelId: 1,
+            senderId: 1,
+            text: 'stuck text',
+            lastError: 'network',
+          }),
+        ]}
+        onRetry={onRetry}
+        onRemove={onRemove}
+      />,
+    );
+
+    expect(screen.getByText('Not sent.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains an archived send instead of retrying it', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        outboxItems={[
+          makeOutboxItem({
+            channelId: 1,
+            senderId: 1,
+            text: 'archived text',
+            lastError: 'channel_archived',
+          }),
+        ]}
+      />,
+    );
+
+    expect(
+      screen.getByText('Not sent. This channel is archived.'),
+    ).toBeInTheDocument();
+  });
+
+  it('does not render a pending row whose envelope is already sent', () => {
+    const id = '00000000-0000-4000-8000-000000000001';
+
+    render(
+      <Timeline
+        channelId={1}
+        messages={[makeMessage({ id, text: 'sent version' })]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        outboxItems={[
+          makeOutboxItem({
+            id,
+            channelId: 1,
+            senderId: 1,
+            text: 'pending version',
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('sent version')).toBeInTheDocument();
+    expect(screen.queryByText('pending version')).not.toBeInTheDocument();
+  });
+
+  it('ignores outbox rows for another channel', () => {
+    render(
+      <Timeline
+        channelId={1}
+        messages={[]}
+        senderNames={names}
+        currentAccountId={1}
+        topic={null}
+        outboxItems={[
+          makeOutboxItem({ channelId: 2, text: 'other channel' }),
+        ]}
+      />,
+    );
+
+    expect(screen.queryByText('other channel')).not.toBeInTheDocument();
     expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
   });
 });

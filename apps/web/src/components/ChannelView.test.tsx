@@ -1,21 +1,33 @@
 import { createRef, type ComponentProps } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { makeChannel, makeMessage } from '../test/chat-context';
+import {
+  makeChannel,
+  makeMessage,
+  makeOutboxItem,
+} from '../test/chat-context';
 import { ChannelView } from './ChannelView';
 
 function renderView(overrides: Partial<ComponentProps<typeof ChannelView>> = {}) {
   const props: ComponentProps<typeof ChannelView> = {
     channel: makeChannel({ id: 1, name: 'general', topic: 'Anything goes' }),
     messages: [],
+    outboxItems: [],
     senderNames: new Map(),
     currentAccountId: 1,
     syncing: false,
     caughtUp: true,
+    sending: false,
+    canSend: true,
+    sendNotice: null,
     error: null,
     drawerOpen: false,
     onOpenDrawer: vi.fn(),
+    onSend: vi.fn(async () => undefined),
+    onRetry: vi.fn(),
+    onRemove: vi.fn(),
     menuButtonRef: createRef<HTMLButtonElement>(),
     ...overrides,
   };
@@ -23,16 +35,24 @@ function renderView(overrides: Partial<ComponentProps<typeof ChannelView>> = {})
 }
 
 describe('ChannelView', () => {
-  it('renders the channel header, topic, and a disabled composer', () => {
+  it('renders the channel header, topic, and an empty composer', () => {
     renderView();
 
     expect(screen.getByRole('heading', { name: 'general' })).toBeInTheDocument();
     expect(screen.getAllByText('Anything goes').length).toBeGreaterThan(0);
-    expect(screen.getByLabelText('Message')).toBeDisabled();
+    expect(screen.getByLabelText('Message')).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    expect(
-      screen.getByText('Sending arrives in the next milestone.'),
-    ).toBeInTheDocument();
+  });
+
+  it('sends typed text through onSend', async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => undefined);
+    renderView({ onSend });
+
+    await user.type(screen.getByLabelText('Message'), 'hello there');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(onSend).toHaveBeenCalledWith('hello there'));
   });
 
   it('shows "No topic" when the channel has none', () => {
@@ -78,5 +98,26 @@ describe('ChannelView', () => {
   it('shows the empty channel copy inside the timeline', () => {
     renderView({ channel: makeChannel({ topic: null }) });
     expect(screen.getByText('Nothing here yet.')).toBeInTheDocument();
+  });
+
+  it('renders pending outbox rows', () => {
+    renderView({
+      outboxItems: [makeOutboxItem({ text: 'still sending', senderId: 1 })],
+    });
+
+    expect(screen.getByText('still sending')).toBeInTheDocument();
+    expect(screen.getByText('Sending…')).toBeInTheDocument();
+  });
+
+  it('shows the unlock notice when the device cannot send', () => {
+    renderView({
+      canSend: false,
+      sendNotice: 'Unlock this device to send messages.',
+    });
+
+    expect(
+      screen.getByText('Unlock this device to send messages.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toBeDisabled();
   });
 });

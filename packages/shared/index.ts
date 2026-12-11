@@ -21,6 +21,8 @@ export type {
   RotateKeysResponse,
   RotateSeal,
   RotationState,
+  SendMessageRequest,
+  SendMessageResponse,
   SyncMessage,
   SyncResponse,
 } from './api';

@@ -1,7 +1,9 @@
-import type { StoredChannel, StoredMember, StoredMessage } from '../db/idb';
+import type { StoredChannel, StoredMember, StoredMessage, StoredOutboxItem } from '../db/idb';
+import { buildTextEnvelope } from '../messages/build';
+import type { OutboxState } from '../messages/sender';
 import type { SyncState } from '../sync/service';
 
-/** Small builders for the M4 channel tests. */
+/** Small builders for the channel, timeline, and outbox tests. */
 
 export function makeChannel(overrides: Partial<StoredChannel> = {}): StoredChannel {
   return {
@@ -51,6 +53,61 @@ export function makeSyncState(overrides: Partial<SyncState> = {}): SyncState {
     members: [],
     unread: new Map<number, number>(),
     error: null,
+    ...overrides,
+  };
+}
+
+let outboxCounter = 0;
+
+export interface OutboxItemOverrides {
+  readonly id?: string;
+  readonly channelId?: number;
+  readonly senderId?: number;
+  readonly text?: string;
+  readonly sentAt?: string;
+  readonly createdAt?: string;
+  readonly attempts?: number;
+  readonly nextAttemptAt?: number;
+  readonly lastError?: StoredOutboxItem['lastError'];
+}
+
+export function makeOutboxItem(
+  overrides: OutboxItemOverrides = {},
+): StoredOutboxItem {
+  outboxCounter += 1;
+  const id =
+    overrides.id ??
+    `00000000-0000-4000-8000-${String(outboxCounter).padStart(12, '0')}`;
+  const sentAt = overrides.sentAt ?? '2026-12-11T09:00:00.000Z';
+  const envelope = buildTextEnvelope({
+    channelId: overrides.channelId ?? 1,
+    senderId: overrides.senderId ?? 1,
+    text: overrides.text ?? 'hello',
+    id,
+    sentAt,
+  });
+
+  return {
+    id,
+    channelId: envelope.channelId,
+    envelope,
+    attempts: overrides.attempts ?? 0,
+    nextAttemptAt: overrides.nextAttemptAt ?? 0,
+    createdAt: overrides.createdAt ?? sentAt,
+    ...(overrides.lastError === undefined
+      ? {}
+      : { lastError: overrides.lastError }),
+  };
+}
+
+export function makeOutboxState(
+  overrides: Partial<OutboxState> = {},
+): OutboxState {
+  return {
+    items: [],
+    sending: false,
+    needsUnlock: false,
+    lastError: null,
     ...overrides,
   };
 }

@@ -3,12 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POLL_INTERVAL_HIDDEN_MS } from '@bothy/shared/config';
 
+import type { OutboxState, SendKeys } from '../messages/sender';
 import type { KeyService } from '../keys/service';
 import type { KeyStatus } from '../keys/types';
+import { idbKeyStore } from '../db/key-store';
 import { renderWithApp } from '../test/app-context';
-import { makeChannel, makeMember, makeSyncState } from '../test/chat-context';
+import {
+  makeChannel,
+  makeMember,
+  makeOutboxState,
+  makeSyncState,
+} from '../test/chat-context';
 import type { AppContextValue } from '../state/app';
 import type { SyncState } from '../sync/service';
+import type { TransportState } from '../transport/polling';
 import { ChatScreen } from './ChatScreen';
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +34,17 @@ const mocks = vi.hoisted(() => ({
   syncOnce: vi.fn(),
   refreshUnread: vi.fn(),
   syncState: null as SyncState | null,
+  outboxState: {
+    items: [],
+    sending: false,
+    needsUnlock: false,
+    lastError: null,
+  } as OutboxState,
+  transportStart: vi.fn(),
+  transportStop: vi.fn(),
+  transportSend: vi.fn(async (_envelope: unknown) => undefined),
+  transportListeners: new Set<(state: TransportState) => void>(),
+  sendKeys: null as SendKeys | null,
 }));
 
 vi.mock('../keys/bootstrap', () => ({
@@ -84,6 +103,74 @@ vi.mock('../sync/service', () => {
   return { SyncService };
 });
 
+vi.mock('../messages/sender', () => {
+  class OutboxSender {
+    constructor(_api: unknown, keys: SendKeys) {
+      mocks.sendKeys = keys;
+    }
+
+    getState(): OutboxState {
+      return mocks.outboxState;
+    }
+
+    async retry(): Promise<OutboxState> {
+      return mocks.outboxState;
+    }
+
+    async drain(): Promise<OutboxState> {
+      return mocks.outboxState;
+    }
+
+    async enqueue(): Promise<never> {
+      throw new Error('not used in the shell test');
+    }
+
+    start(): void {
+      // The fake transport drives the state directly.
+    }
+
+    stop(): void {
+      // No loop.
+    }
+  }
+
+  return { OutboxSender };
+});
+
+vi.mock('../transport/polling', () => {
+  class PollingTransport {
+    getState(): TransportState {
+      return {
+        sync: mocks.syncState as SyncState,
+        outbox: mocks.outboxState,
+      };
+    }
+
+    subscribe(listener: (state: TransportState) => void): () => void {
+      mocks.transportListeners.add(listener);
+      listener(this.getState());
+      return () => {
+        mocks.transportListeners.delete(listener);
+      };
+    }
+
+    start(): void {
+      mocks.transportStart();
+    }
+
+    stop(): void {
+      mocks.transportStop();
+      mocks.transportListeners.clear();
+    }
+
+    async send(envelope: unknown): Promise<void> {
+      await mocks.transportSend(envelope);
+    }
+  }
+
+  return { PollingTransport };
+});
+
 const privateKeyBundle = new Uint8Array(1216).fill(9);
 
 function keyStatus(overrides: Partial<KeyStatus> = {}): KeyStatus {
@@ -123,6 +210,12 @@ beforeEach(() => {
   mocks.syncStop.mockReset();
   mocks.syncOnce.mockReset();
   mocks.refreshUnread.mockReset();
+  mocks.transportStart.mockReset();
+  mocks.transportStop.mockReset();
+  mocks.transportSend.mockReset();
+  mocks.transportListeners.clear();
+  mocks.outboxState = makeOutboxState();
+  mocks.sendKeys = null;
 
   mocks.hydrate.mockResolvedValue(keyStatus());
   mocks.maintain.mockResolvedValue(keyStatus());
@@ -162,7 +255,7 @@ describe('ChatScreen key onboarding', () => {
     expect(screen.getByText('Example Chat')).toBeInTheDocument();
     expect(mocks.hydrate).toHaveBeenCalledWith(null);
     expect(result.context.setKeyStatus).toHaveBeenCalledWith(status);
-    expect(mocks.syncStart).toHaveBeenCalledTimes(1);
+    expect(mocks.transportStart).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/channels/1');
     expect(document.body.textContent).not.toMatch(/version/i);
     expect(document.body.textContent).not.toMatch(/\bkey\b/i);
@@ -191,7 +284,7 @@ describe('ChatScreen key onboarding', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/unlock');
     });
-    expect(mocks.syncStart).not.toHaveBeenCalled();
+    expect(mocks.transportStart).not.toHaveBeenCalled();
   });
 
   it('runs maintenance once on mount and then on the interval', async () => {
@@ -222,7 +315,7 @@ describe('ChatScreen key onboarding', () => {
     await waitFor(() => {
       expect(window.location.pathname).toBe('/waiting');
     });
-    expect(mocks.syncStart).not.toHaveBeenCalled();
+    expect(mocks.transportStart).not.toHaveBeenCalled();
   });
 
   it('asks for the password when a seal exists but no bundle is cached', async () => {
@@ -273,14 +366,47 @@ describe('ChatScreen key onboarding', () => {
     });
   });
 
-  it('starts the sync service only once keys are ready and stops it on unmount', async () => {
+  it('starts the transport only once keys are ready and stops it on unmount', async () => {
     const { unmount } = renderChat({ keyStatus: keyStatus() });
 
     await screen.findByRole('heading', { name: 'general' });
-    expect(mocks.syncStart).toHaveBeenCalledTimes(1);
+    expect(mocks.transportStart).toHaveBeenCalledTimes(1);
 
     unmount();
-    expect(mocks.syncStop).toHaveBeenCalledTimes(1);
+    expect(mocks.transportStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('wires the outbox key adapter to the cache and key service', async () => {
+    const getCachedKeyVersion = vi
+      .spyOn(idbKeyStore, 'getCachedKeyVersion')
+      .mockResolvedValue(4);
+    const getServerKey = vi.fn(async () => new Uint8Array(32).fill(5));
+    const next = keyStatus({ keyVersion: 4, serverKeyVersion: 4 });
+    const refresh = vi.fn(async () => next);
+    const keyService = {
+      hydrate: mocks.hydrate,
+      maintain: mocks.maintain,
+      getServerKey,
+      refresh,
+    } as unknown as KeyService;
+
+    const result = renderChat({ keyStatus: keyStatus(), keyService });
+
+    await screen.findByRole('heading', { name: 'general' });
+    const keys = mocks.sendKeys;
+    if (keys === null) {
+      throw new Error('OutboxSender did not receive the key adapter');
+    }
+
+    await expect(keys.getKeyVersion()).resolves.toBe(4);
+    expect(getCachedKeyVersion).toHaveBeenCalledTimes(1);
+
+    await keys.getServerKey(4);
+    expect(getServerKey).toHaveBeenCalledWith(4);
+
+    await keys.refresh();
+    expect(refresh).toHaveBeenCalledWith(privateKeyBundle);
+    expect(result.context.setKeyStatus).toHaveBeenLastCalledWith(next);
   });
 });
 
@@ -299,5 +425,44 @@ describe('ChatScreen sync failures', () => {
       expect(result.context.setSession).toHaveBeenCalledWith(null);
     });
     expect(window.location.pathname).toBe('/login');
+  });
+
+  it('clears the session and routes to login when the outbox reports unauthorized', async () => {
+    mocks.outboxState = makeOutboxState({ lastError: 'unauthorized' });
+
+    const result = renderChat({ keyStatus: keyStatus() });
+
+    await waitFor(() => {
+      expect(result.context.setSession).toHaveBeenCalledWith(null);
+    });
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('routes to unlock when a queued send has no local bundle', async () => {
+    mocks.outboxState = makeOutboxState({ needsUnlock: true });
+
+    renderChat({
+      keyStatus: keyStatus(),
+      keyMaterial: { wrappingKey: null, privateKeyBundle: null },
+    });
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/unlock');
+    });
+  });
+
+  it('keeps the shell and shows an unlock notice when a bundle is still held', async () => {
+    mocks.outboxState = makeOutboxState({ needsUnlock: true });
+
+    renderChat({ keyStatus: keyStatus() });
+
+    expect(
+      await screen.findByText(/Unlock this device to send messages\./),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Unlock' })).toHaveAttribute(
+      'href',
+      '/unlock',
+    );
+    expect(window.location.pathname).not.toBe('/unlock');
   });
 });
