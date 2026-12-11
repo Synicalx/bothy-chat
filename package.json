@@ -1,0 +1,19 @@
+{
+  "name": "bothy",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Self-hosted, end-to-end encrypted group chat on Cloudflare.",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter @bothy/web --filter @bothy/api run dev",
+    "build": "pnpm -r --filter @bothy/web --filter @bothy/api run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test"
+  },
+  "devDependencies": {
+    "wrangler": "~4.86.0"
+  }
+}

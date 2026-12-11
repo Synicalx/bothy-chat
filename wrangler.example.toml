@@ -1,0 +1,85 @@
+# Bothy API Worker configuration (example).
+#
+# Copy this file to `wrangler.toml` (git ignored) and replace the placeholders.
+# M10 will generate `wrangler.toml` from `.env`; until then, edit by hand.
+#
+# This example is safe for an M0 health/config-only deployment: the D1 and R2
+# bindings are commented out because the Worker does not use them yet, and
+# active bindings with fake IDs would make `wrangler dev`/`deploy` fail.
+
+name = "bothy-api"
+# Optional when the login can access multiple Cloudflare accounts.
+# account_id = "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID"
+main = "apps/api/src/index.ts"
+# Newest date supported by the Node 20-compatible Wrangler 4.86 line.
+compatibility_date = "2026-05-03"
+compatibility_flags = ["nodejs_compat"]
+
+# Production uses the Pages custom domain and routes `/api/*` to this Worker.
+# Keep this false so the API does not remain reachable at a second public origin.
+# For temporary testing before the custom domain exists, set it to true and
+# disable it again once the route is live.
+workers_dev = false
+
+# Production route (uncomment after the Pages custom domain exists):
+# routes = [
+#   { pattern = "chat.example.com/api/*", zone_name = "example.com" }
+# ]
+
+# ---------------------------------------------------------------------------
+# Non-secret runtime vars
+# ---------------------------------------------------------------------------
+# Secrets are never stored here. Set them with `wrangler secret put`:
+#   SETUP_TOKEN, TOTP_ENC_KEY, TENOR_API_KEY, VAPID_PRIVATE_KEY
+#
+# Optional vars (uncomment and set to enable the capability):
+#   VAPID_PUBLIC_KEY = "REPLACE_WITH_VAPID_PUBLIC_KEY"
+
+[vars]
+SERVER_NAME = "Chat"
+INSTANCE_SLUG = "bothy"
+ALLOW_SELF_PASSWORD_CHANGE = "false"
+ALLOWED_ORIGIN = "https://chat.example.com"
+
+# ---------------------------------------------------------------------------
+# Bindings
+# ---------------------------------------------------------------------------
+# M0 (health + config only) needs no bindings. Uncomment these once M1/M6 add
+# D1 and R2 usage, and replace every placeholder with real values. M10's setup
+# script will generate this section from INSTANCE_SLUG.
+
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "REPLACE_WITH_D1_DATABASE_NAME"
+# database_id = "REPLACE_WITH_D1_DATABASE_ID"
+# migrations_dir = "migrations"
+
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "REPLACE_WITH_MEDIA_BUCKET_NAME"
+# preview_bucket_name = "REPLACE_WITH_MEDIA_PREVIEW_BUCKET_NAME"
+
+# ---------------------------------------------------------------------------
+# Retention cron (M9)
+# ---------------------------------------------------------------------------
+# Uncomment once the scheduled handler exists.
+# [triggers]
+# crons = ["17 3 * * *"]
+
+# ---------------------------------------------------------------------------
+# Observability
+# ---------------------------------------------------------------------------
+# Workers Logs captures structured console output; Traces captures request
+# spans. Neither records request or response bodies. The API must never log
+# bodies, tokens, TOTP codes, keys, or invite/reset URLs.
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.1

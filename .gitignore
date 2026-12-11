@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+
+# Vite / Wrangler caches
+.vite/
+.wrangler/
+.wrangler-d1/
+.cache/
+.turbo/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Generated Cloudflare config
+wrangler.toml
+wrangler.*.toml
+!wrangler.example.toml
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Test output and coverage
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor junk
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

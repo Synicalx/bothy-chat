@@ -1,0 +1,26 @@
+{
+  "name": "@bothy/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bothy API Worker (M0 health and config routes).",
+  "scripts": {
+    "dev": "wrangler dev --config ../../wrangler.toml",
+    "build": "wrangler deploy --dry-run --outdir dist --config ../../wrangler.example.toml",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "cf-typegen": "wrangler types --config ../../wrangler.example.toml --env-file typegen.env --strict-vars=false",
+    "deploy": "wrangler deploy --config ../../wrangler.toml"
+  },
+  "dependencies": {
+    "@bothy/shared": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "~4.86.0"
+  }
+}

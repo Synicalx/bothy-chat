@@ -1,0 +1,182 @@
+import { z } from 'zod';
+
+/**
+ * Runtime configuration for the M0 Worker.
+ *
+ * This is the only module that reads raw environment values. Everything else
+ * receives the parsed `AppConfig` object, so no route ever touches `env.X`
+ * directly. Parsing happens once per supplied environment object and is cached
+ * for the lifetime of that object (normally one Worker isolate).
+ */
+
+const REQUIRED_KEYS = ['SETUP_TOKEN', 'TOTP_ENC_KEY', 'ALLOWED_ORIGIN'] as const;
+
+const ORIGIN_MESSAGE =
+  'ALLOWED_ORIGIN must be an exact http(s) origin with no path, query, fragment, or trailing slash';
+const BOOLEAN_MESSAGE = 'ALLOW_SELF_PASSWORD_CHANGE must be "true" or "false"';
+
+const KEY_MESSAGES: Readonly<Record<string, string>> = {
+  SETUP_TOKEN: 'SETUP_TOKEN must be a non-empty string',
+  TOTP_ENC_KEY: 'TOTP_ENC_KEY must be a non-empty string',
+  ALLOWED_ORIGIN: ORIGIN_MESSAGE,
+  SERVER_NAME: 'SERVER_NAME must be a non-empty string when set',
+  INSTANCE_SLUG: 'INSTANCE_SLUG must be a non-empty string when set',
+  ALLOW_SELF_PASSWORD_CHANGE: BOOLEAN_MESSAGE,
+  TENOR_API_KEY: 'TENOR_API_KEY must be a non-empty string when set',
+  VAPID_PUBLIC_KEY: 'VAPID_PUBLIC_KEY must be a non-empty string when set',
+  VAPID_PRIVATE_KEY: 'VAPID_PRIVATE_KEY must be a non-empty string when set',
+};
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+/**
+ * Values supplied by the Worker environment. Wrangler generates `Env` from
+ * `wrangler.example.toml`; secrets are not part of that file, so they are
+ * added here as an optional narrow type rather than redeclaring bindings.
+ */
+interface SecretBindings {
+  readonly SETUP_TOKEN?: string;
+  readonly TOTP_ENC_KEY?: string;
+  readonly TENOR_API_KEY?: string;
+  readonly VAPID_PUBLIC_KEY?: string;
+  readonly VAPID_PRIVATE_KEY?: string;
+}
+
+export type RawEnv = Env & SecretBindings;
+
+export interface AppConfig {
+  readonly serverName: string;
+  readonly instanceSlug: string;
+  readonly setupToken: string;
+  readonly totpEncKey: string;
+  readonly allowedOrigin: string;
+  readonly allowSelfPasswordChange: boolean;
+  readonly tenorApiKey: string | null;
+  readonly vapidPublicKey: string | null;
+  readonly vapidPrivateKey: string | null;
+  readonly gifEnabled: boolean;
+  readonly pushEnabled: boolean;
+}
+
+const requiredString = z.string().trim().min(1);
+
+const optionalString = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value === undefined || value === '' ? undefined : value));
+
+const booleanValue = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .optional()
+  .refine(
+    (value) => value === undefined || value === '' || value === 'true' || value === 'false',
+    { message: BOOLEAN_MESSAGE },
+  )
+  .transform((value) => value === 'true');
+
+const envSchema = z.object({
+  SETUP_TOKEN: requiredString,
+  TOTP_ENC_KEY: requiredString,
+  ALLOWED_ORIGIN: z.string().trim().min(1).refine(isExactHttpOrigin, { message: ORIGIN_MESSAGE }),
+  SERVER_NAME: optionalString,
+  INSTANCE_SLUG: optionalString,
+  ALLOW_SELF_PASSWORD_CHANGE: booleanValue,
+  TENOR_API_KEY: optionalString,
+  VAPID_PUBLIC_KEY: optionalString,
+  VAPID_PRIVATE_KEY: optionalString,
+});
+
+/**
+ * An allowed origin is exactly an http(s) origin: no path, query, fragment,
+ * credentials, or trailing slash. `URL.origin` normalizes all of those away,
+ * so comparing it to the input is a compact exactness check.
+ */
+export function isExactHttpOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+function describeConfigError(error: z.ZodError): string {
+  const firstIssue = error.issues[0];
+  if (firstIssue !== undefined) {
+    const key = firstIssue.path[0];
+    if (typeof key === 'string') {
+      const message = KEY_MESSAGES[key];
+      if (message !== undefined) {
+        return message;
+      }
+    }
+  }
+  return 'Invalid configuration';
+}
+
+export function parseConfig(source: object): AppConfig {
+  // Worker env objects are plain records of string values. Reading through a
+  // record view keeps the public signature usable by both `RawEnv` and tests
+  // without widening `Env` or scattering `env.X` reads through route code.
+  const values = source as Readonly<Record<string, unknown>>;
+
+  const missing = REQUIRED_KEYS.filter((key) => {
+    const value = values[key];
+    return typeof value !== 'string' || value.trim() === '';
+  });
+
+  if (missing.length > 0) {
+    // Name the missing keys, never their values.
+    throw new ConfigError(`Missing required configuration: ${missing.join(', ')}`);
+  }
+
+  const parsed = envSchema.safeParse(values);
+  if (!parsed.success) {
+    throw new ConfigError(describeConfigError(parsed.error));
+  }
+
+  const data = parsed.data;
+  const tenorApiKey = data.TENOR_API_KEY ?? null;
+  const vapidPublicKey = data.VAPID_PUBLIC_KEY ?? null;
+  const vapidPrivateKey = data.VAPID_PRIVATE_KEY ?? null;
+
+  return {
+    serverName: data.SERVER_NAME ?? 'Chat',
+    instanceSlug: data.INSTANCE_SLUG ?? 'bothy',
+    setupToken: data.SETUP_TOKEN,
+    totpEncKey: data.TOTP_ENC_KEY,
+    allowedOrigin: data.ALLOWED_ORIGIN,
+    allowSelfPasswordChange: data.ALLOW_SELF_PASSWORD_CHANGE,
+    tenorApiKey,
+    vapidPublicKey,
+    vapidPrivateKey,
+    gifEnabled: tenorApiKey !== null,
+    pushEnabled: vapidPublicKey !== null && vapidPrivateKey !== null,
+  };
+}
+
+const configCache = new WeakMap<object, AppConfig>();
+
+/**
+ * Parse once per environment object. Workers may create a fresh env object per
+ * request, so this mainly avoids duplicate parsing within one request; it never
+ * stores request-scoped data in module state.
+ */
+export function getConfig(env: RawEnv): AppConfig {
+  const cached = configCache.get(env);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const config = parseConfig(env);
+  configCache.set(env, config);
+  return config;
+}
