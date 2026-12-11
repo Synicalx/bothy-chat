@@ -1,8 +1,8 @@
-# Deploying Bothy (M1 database)
+# Deploying Bothy (M2 auth API)
 
-This is the fresh-clone deployment path for the **M1 database** milestone. It deploys the static web shell to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the M1 schema, and optionally loads the development seed.
+This is the fresh-clone deployment path for the **M2 auth API** milestone. It deploys the static web shell to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database, applies the initial schema, and optionally loads the development seed.
 
-M1 is still not a usable chat server. The deployed Worker only serves `GET /api/health` and `GET /api/config`. There is no setup screen, login, account creation, real channel UI, or messaging. The seeded preview is a development-only aid and is not built into the static app. Later milestones add the rest. Do not expect a working chat server after following this guide.
+M2 is still not a usable chat server. The Worker now has the server auth and admin API, but there is no browser setup/join/login UI, key bundle, channel UI, or messaging yet. The seeded preview is a development-only aid and is not built into the static app. Later milestones add the rest. Do not expect a working chat server after following this guide.
 
 All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts described in the project design do not exist yet; they are a later milestone. Do not invent or substitute undocumented scripts.
 
@@ -12,7 +12,7 @@ All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts de
 - pnpm, via Corepack (`corepack enable`) or a normal pnpm install.
 - A Cloudflare account. The free tier is enough.
 - A Cloudflare zone and a hostname for the instance. Examples use `chat.example.com`; replace it everywhere with your own.
-- A D1 database for M1. The free tier is enough.
+- A D1 database for M2. The free tier is enough.
 - No global Wrangler install is required. Commands below use the Wrangler dependency through pnpm.
 
 ## 1. Clone and install
@@ -67,9 +67,9 @@ cp wrangler.example.toml wrangler.toml
 
 The Wrangler config lives at the repository root and points at `apps/api/src/index.ts` as the Worker entry. Do not move it into `apps/api`.
 
-### Bindings in M1
+### Bindings in M2
 
-M1 needs D1. The copied `wrangler.toml` has an active `[[d1_databases]]` block. Fill in:
+M2 needs D1. The copied `wrangler.toml` has an active `[[d1_databases]]` block. Fill in:
 
 - `binding = "DB"` — the binding name the Worker code expects.
 - `database_name` — `bothy` by default, or your `INSTANCE_SLUG`.
@@ -84,11 +84,11 @@ pnpm wrangler d1 create bothy
 
 Copy the returned `database_id` into the ignored `wrangler.toml`. If `INSTANCE_SLUG` is not `bothy`, use that name and replace `bothy` in the root `db:migrate:*` scripts; the seed script reads `INSTANCE_SLUG` from the environment.
 
-The R2 `MEDIA` binding stays commented until the media milestone. Do not create a bucket for M1.
+The R2 `MEDIA` binding stays commented until the media milestone. Do not create a bucket for M2.
 
 Resource IDs are instance-specific and must never be committed.
 
-### Apply the M1 schema and development seed
+### Apply the schema and development seed
 
 Apply the schema to the local D1 database used by `pnpm dev`:
 
@@ -153,13 +153,13 @@ The API validates required environment values at boot and fails with a clear mes
 
 ### Optional capabilities
 
-`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them for M1. When those features are implemented:
+`TENOR_API_KEY`, `VAPID_PUBLIC_KEY`, and `VAPID_PRIVATE_KEY` are optional and belong to later milestones. Do not set them for M2. When those features are implemented:
 
 - Without `TENOR_API_KEY`, the GIF picker stays hidden.
 - Without both VAPID keys, push stays hidden.
 - Absence is a clean degradation, not an error.
 
-`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists in M1.
+`TENOR_API_KEY` and `VAPID_PRIVATE_KEY` are secrets and belong in Wrangler secrets. `VAPID_PUBLIC_KEY` is a public value and can be a `[vars]` entry. No GIF or push code exists in M2.
 
 ## 5. Typecheck, test, and build
 
@@ -314,13 +314,13 @@ Expected: `ok: no seed preview`. Also confirm `apps/web/dist` contains no `.seed
 - Use interactive `wrangler secret put`; never pass a secret as a command-line argument or pipe it in a way that lands in shell history or CI logs.
 - Never commit `.env`, `.dev.vars`, `wrangler.toml`, resource IDs, or any secret.
 - Never print secret values in deployment output, screenshots, issues, or documentation.
-- CI in M1 has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
+- CI in M2 has read-only repository permissions and no Cloudflare credentials. Deployment is manual.
 - If a secret leaks, treat the instance as compromised: rotate it, redeploy, and review access. `TOTP_ENC_KEY` is special; changing it requires a planned re-encryption migration.
 - The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
 - `apps/web/.seed-preview.json` contains only development seed names and topics. It is git-ignored and must not be deployed to Pages or copied into `public/`.
 
-## After M1
+## After M2
 
-M1 adds the full D1 schema, local and remote migration commands, a destructive development seed, and a development-only seeded preview. The deployed Worker still serves only `GET /api/health` and `GET /api/config`.
+M2 adds the server auth and admin API on top of the D1 schema: setup-token bootstrap, invite registration, password/TOTP login, sessions, invite/member administration, password reset, optional self-service password change, step-up TOTP, audit, and rate limits. There is still no browser onboarding or chat UI.
 
-Later milestones will add the first-run setup flow, real auth and channel UI, messaging, media, and the optional setup/deploy scripts. Until then, the honest state is: static shell, two public API routes, a production D1 schema that is empty unless you seeded a throwaway instance, and a development-only preview.
+Later milestones will add the client key bundle and setup/join/login screens (M3), channels and sync (M4), messaging (M5), media, GIFs, push, retention, and the optional setup/deploy scripts. Until then, the honest state is: static shell, a tested JSON auth API, a production D1 schema that is empty unless you seeded a throwaway instance, and a development-only preview.

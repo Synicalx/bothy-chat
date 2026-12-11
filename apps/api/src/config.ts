@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * Runtime configuration for the M1 Worker.
+ * Runtime configuration for the M2 Worker.
  *
  * This is the only module that reads raw environment values. Everything else
  * receives the parsed `AppConfig` object, so no route ever touches `env.X`
@@ -17,7 +17,7 @@ const BOOLEAN_MESSAGE = 'ALLOW_SELF_PASSWORD_CHANGE must be "true" or "false"';
 
 const KEY_MESSAGES: Readonly<Record<string, string>> = {
   SETUP_TOKEN: 'SETUP_TOKEN must be a non-empty string',
-  TOTP_ENC_KEY: 'TOTP_ENC_KEY must be a non-empty string',
+  TOTP_ENC_KEY: 'TOTP_ENC_KEY must be base64 of exactly 32 bytes',
   ALLOWED_ORIGIN: ORIGIN_MESSAGE,
   SERVER_NAME: 'SERVER_NAME must be a non-empty string when set',
   INSTANCE_SLUG: 'INSTANCE_SLUG must be a non-empty string when set',
@@ -65,6 +65,28 @@ export interface AppConfig {
 
 const requiredString = z.string().trim().min(1);
 
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/**
+ * Standard base64 with correct length and padding. `atob` is lenient, so the
+ * shape is checked first. Returns the decoded byte length, or null.
+ */
+function base64ByteLength(value: string): number | null {
+  if (value.length === 0 || value.length % 4 !== 0 || !BASE64_PATTERN.test(value)) {
+    return null;
+  }
+  try {
+    return atob(value).length;
+  } catch {
+    return null;
+  }
+}
+
+const totpEncKey = requiredString.refine(
+  (value) => base64ByteLength(value) === 32,
+  { message: KEY_MESSAGES.TOTP_ENC_KEY },
+);
+
 const optionalString = z
   .string()
   .trim()
@@ -84,7 +106,7 @@ const booleanValue = z
 
 const envSchema = z.object({
   SETUP_TOKEN: requiredString,
-  TOTP_ENC_KEY: requiredString,
+  TOTP_ENC_KEY: totpEncKey,
   ALLOWED_ORIGIN: z.string().trim().min(1).refine(isExactHttpOrigin, { message: ORIGIN_MESSAGE }),
   SERVER_NAME: optionalString,
   INSTANCE_SLUG: optionalString,

@@ -17,7 +17,7 @@ const BASE = {
   ALLOW_SELF_PASSWORD_CHANGE: 'false',
   ALLOWED_ORIGIN: 'https://chat.example.com',
   SETUP_TOKEN: 'test-only-setup-token',
-  TOTP_ENC_KEY: 'test-only-totp-enc-key',
+  TOTP_ENC_KEY: 'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlcyE=',
 } as const;
 
 function configErrorMessage(source: object): string {
@@ -34,7 +34,7 @@ describe('parseConfig', () => {
   it('applies M1 defaults', () => {
     const config = parseConfig({
       SETUP_TOKEN: 'setup',
-      TOTP_ENC_KEY: 'totp',
+      TOTP_ENC_KEY: 'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlcyE=',
       ALLOWED_ORIGIN: 'https://chat.example.com',
     });
 
@@ -129,6 +129,26 @@ describe('parseConfig', () => {
 
     expect(message).toContain('SETUP_TOKEN');
     expect(message).toContain('TOTP_ENC_KEY');
+  });
+
+  it('requires TOTP_ENC_KEY to be base64 of exactly 32 bytes', () => {
+    const invalid = [
+      'not-base64!',
+      'dG9vLXNob3J0', // "too-short", 9 bytes
+      'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', // 36 bytes
+      'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlcw', // missing padding
+      'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlc_', // url-safe
+    ];
+
+    for (const value of invalid) {
+      const message = configErrorMessage({ ...BASE, TOTP_ENC_KEY: value });
+      expect(message).toContain('TOTP_ENC_KEY');
+      expect(message).not.toContain(value);
+    }
+
+    expect(parseConfig({ ...BASE, TOTP_ENC_KEY: BASE.TOTP_ENC_KEY }).totpEncKey).toBe(
+      BASE.TOTP_ENC_KEY,
+    );
   });
 
   it('accepts exact http(s) origins', () => {

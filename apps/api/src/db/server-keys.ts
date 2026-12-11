@@ -171,6 +171,19 @@ export async function listMissingServerKeyVersions(
   return rows.map((row) => row.keyVersion);
 }
 
+/** Delete every seal held by an account, used by admin password reset. */
+export async function deleteServerKeysForAccount(
+  db: D1Database,
+  accountId: number,
+): Promise<number> {
+  const result = await runStatement(
+    db,
+    `DELETE FROM server_keys WHERE account_id = ?`,
+    [accountId],
+  );
+  return result.meta.changes;
+}
+
 export async function insertServerKey(
   db: D1Database,
   input: CreateServerKeyInput,

@@ -26,7 +26,7 @@ export default defineConfig({
           ALLOW_SELF_PASSWORD_CHANGE: 'false',
           ALLOWED_ORIGIN: 'https://chat.example.com',
           SETUP_TOKEN: 'test-only-not-a-real-setup-token',
-          TOTP_ENC_KEY: 'test-only-not-a-real-totp-enc-key',
+          TOTP_ENC_KEY: 'dGVzdC1vbmx5LXRvdHAtZW5jLWtleS0zMi1ieXRlcyE=',
         },
       },
     }),

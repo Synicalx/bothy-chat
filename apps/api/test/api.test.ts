@@ -10,6 +10,7 @@ import {
   readJson,
   requestApi,
   TEST_ORIGIN,
+  TEST_TOTP_ENC_KEY,
 } from './helpers';
 
 async function readConfig(env: RawEnv = makeEnv()): Promise<PublicConfig> {
@@ -100,7 +101,6 @@ describe('GET /api/config', () => {
 
   it('never exposes secrets, instance slug, or the allowed origin', async () => {
     const setupSecret = 'setup-secret-value';
-    const totpSecret = 'totp-secret-value';
     const tenorSecret = 'tenor-secret-value';
     const vapidPrivateSecret = 'vapid-private-secret';
     const instanceSlugSecret = 'instance-slug-secret';
@@ -109,7 +109,7 @@ describe('GET /api/config', () => {
       SERVER_NAME: 'Brand',
       INSTANCE_SLUG: instanceSlugSecret,
       SETUP_TOKEN: setupSecret,
-      TOTP_ENC_KEY: totpSecret,
+      TOTP_ENC_KEY: TEST_TOTP_ENC_KEY,
       TENOR_API_KEY: tenorSecret,
       VAPID_PRIVATE_KEY: vapidPrivateSecret,
     });
@@ -119,7 +119,7 @@ describe('GET /api/config', () => {
 
     for (const secret of [
       setupSecret,
-      totpSecret,
+      TEST_TOTP_ENC_KEY,
       tenorSecret,
       vapidPrivateSecret,
       instanceSlugSecret,
@@ -154,7 +154,7 @@ describe('configuration failures', () => {
   it('refuses to serve when SETUP_TOKEN is missing and returns a generic error', async () => {
     const env = makeEnv({
       SETUP_TOKEN: undefined,
-      TOTP_ENC_KEY: 'totp-secret-value',
+      TOTP_ENC_KEY: TEST_TOTP_ENC_KEY,
     });
 
     const response = await requestApi('/api/config', { env });
@@ -169,7 +169,7 @@ describe('configuration failures', () => {
       error: { code: 'internal', message: 'Internal server error' },
     });
     expect(text).not.toContain('SETUP_TOKEN');
-    expect(text).not.toContain('totp-secret-value');
+    expect(text).not.toContain(TEST_TOTP_ENC_KEY);
   });
 
   it('returns a generic error for invalid required configuration', async () => {

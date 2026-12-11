@@ -40,6 +40,9 @@ import {
   THUMB_MAX_EDGE_PX,
   THUMB_QUALITY,
   TOKEN_BYTES,
+  TOTP_DIGITS,
+  TOTP_STEP_SECONDS,
+  TOTP_WINDOW_STEPS,
   USERNAME_MAX_LENGTH,
   USERNAME_MIN_LENGTH,
 } from './config';
@@ -67,6 +70,10 @@ describe('build tunables', () => {
     expect(SESSION_TTL_DAYS).toBe(30);
     expect(PENDING_TOKEN_TTL_SECONDS).toBe(300);
     expect(TOKEN_BYTES).toBe(32);
+
+    expect(TOTP_STEP_SECONDS).toBe(30);
+    expect(TOTP_DIGITS).toBe(6);
+    expect(TOTP_WINDOW_STEPS).toBe(1);
 
     expect(INVITE_TTL_DAYS).toBe(7);
     expect(INVITE_MIN_DAYS).toBe(1);

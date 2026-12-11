@@ -6,7 +6,7 @@ export default {
   async fetch(request: Request, env: RawEnv, _ctx: ExecutionContext): Promise<Response> {
     try {
       const config = getConfig(env);
-      return handleRequest(request, config);
+      return await handleRequest(request, config, env.DB);
     } catch (error) {
       if (error instanceof ConfigError) {
         // The message names keys only; it never contains a configured value.

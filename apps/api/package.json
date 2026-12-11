@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Bothy API Worker (M0 health and config routes).",
+  "description": "Bothy API Worker.",
   "scripts": {
     "dev": "wrangler dev --config ../../wrangler.toml",
     "build": "wrangler deploy --dry-run --outdir dist --config ../../wrangler.example.toml",
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@bothy/shared": "workspace:*",
+    "@noble/ciphers": "2.5.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

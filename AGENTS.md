@@ -6,11 +6,11 @@ Rules for coding agents working in this repository. Read this before changing co
 
 Bothy is a private, end-to-end encrypted chat server for a small group. Many accounts, many channels, one server. It runs as a PWA with a static frontend on Cloudflare Pages and a JSON API on Cloudflare Workers. Every deployment is independent; the same code is configured per instance through environment variables. There is no open signup, no hosted service, and no server-side access to message plaintext.
 
-## Current status: M1 database
+## Current status: M2 auth API
 
-The repository is at M1. It contains the workspace skeleton, the health and config API routes, environment parsing, the full D1 schema in `migrations/0001_init.sql`, local and remote migration commands, a destructive development seed in `scripts/seed.ts`, a development-only seeded preview, documentation, and CI. The API still serves only health and config.
+The repository is at M2. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, and CI.
 
-Account setup, auth, TOTP, invites, encryption, key grants, channels, messaging, media, GIFs, push, retention, and the setup/deploy scripts are **not implemented**. Do not claim they work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
+The browser setup/join/login screens, client key bundle, encryption, key grants and rotation, channels, messaging, media, GIFs, push, retention, and the setup/deploy scripts are **not implemented**. The API auth surface exists, but there is no usable browser onboarding until M3. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
 
 ## Milestone order
 
@@ -102,7 +102,7 @@ Package names are `@bothy/web`, `@bothy/api`, and `@bothy/shared`. The Wrangler 
 ## Crypto rules (later milestones, but binding now)
 
 - **One shared crypto module.** All primitives and envelope handling go through it. No ad hoc crypto in components, routes, or utilities. Thin wrappers are acceptable; alternate implementations are not.
-- **No AES-GCM anywhere**, client or server. Server-side at-rest encryption uses the same XChaCha20-Poly1305 framing as the client.
+- **No AES-GCM anywhere**, client or server. Server-side at-rest encryption uses the same XChaCha20-Poly1305 framing as the client. The client uses `libsodium-wrappers`; the Worker uses `@noble/ciphers` for TOTP at rest because Workers blocks libsodium's dynamic WASM. The cipher, nonce size, and `0x01` framing are identical.
 - **No `crypto_box_seal` and no classical-only key delivery.** Server keys are sealed with hybrid X-Wing (X25519 + ML-KEM-768), never X25519 alone.
 - **Suite is `xwing-v1`.** There is no operator setting for it; changing it is a code change plus migration.
 - **Framing:** `0x01` is the symmetric XChaCha20-Poly1305 blob format (also used for the wrapped private bundle and TOTP secrets at rest). `0x02` is the hybrid seal, with suite byte `0x01` for `xwing-v1`, X-Wing ciphertext, nonce, and ciphertext. A `0x02` seal is bound to its key version and account through AAD. Do not improvise framing, reuse a version byte, or hand-roll the X-Wing combiner; follow the published specification and test vectors.
@@ -129,7 +129,7 @@ Log only redacted request metadata. Error responses must not include internal de
 - All mutations require `X-Bothy: 1` and the exact origin. Session cookies are `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`.
 - Session, pending, invite, and reset tokens are 32 random bytes, base64url encoded, stored only as SHA-256 hashes, and compared in constant time.
 - JSON responses use `Cache-Control: no-store`; every response uses `X-Content-Type-Options: nosniff`.
-- Every route is wired to a rate-limit policy from `packages/shared/config.ts`. Sensitive routes use D1; high-frequency reads may use local buckets. M0's public `health` and `config` reads are the documented exception until the M2 rate-limit middleware lands.
+- Every route is wired to a rate-limit policy from `packages/shared/config.ts`. Sensitive routes use D1; high-frequency reads may use local buckets.
 - **Invite and reset secrets stay out of URL paths, query strings, referrers, and logs.** Use fragment links (`/join#<code>`, `/reset#<token>`) and POST bodies only, so secrets do not reach servers, referrers, or analytics.
 - **Admin step-up and audit.** Invite creation, role changes, member removal, and password reset require a fresh `X-TOTP-Code` step-up. Every admin mutation writes an `admin_audit` row. The final admin cannot be removed or demoted. Sessions are dropped on removal and reset.
 - Feature flags hide unavailable capabilities cleanly. Missing Tenor or VAPID config means the feature is absent, not a broken button.
@@ -139,8 +139,8 @@ Log only redacted request metadata. Error responses must not include internal de
 
 - Keep README, DEPLOY, and AGENTS honest about what exists. Never describe planned features as working.
 - Use only placeholders and example values: `chat.example.com`, `<pages-project>`, `<your-repo-url>`.
-- Deployment docs must include the manual path for every step. In M1 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
-- D1 is required for M1 migrations and seeding. R2 may stay commented until the media milestone. Document that later milestones enable R2.
+- Deployment docs must include the manual path for every step. In M2 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
+- D1 is required for M2 migrations, seeding, and auth. R2 may stay commented until the media milestone. Document that later milestones enable R2.
 - Do not copy design documents from the Obsidian vault or any external notes into this repository, and do not edit the vault. Summarize rules here instead.
 - No license exists yet. Do not add one unless asked.
 
@@ -154,7 +154,7 @@ https://developers.cloudflare.com/agent-setup/prompt.md
 
 Execute the OpenCode-relevant instructions from that document. Relevant Cloudflare skills are installed globally and should be loaded when the task matches them. The Cloudflare MCP server is registered but may require OAuth. If MCP authentication is needed, ask the operator to complete it through `/mcps`. **Do not run `opencode mcp auth` noninteractively.** Never ask for or handle the operator's Cloudflare credentials directly.
 
-For M1 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
+For M2 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
 
 ## Definition of done
 

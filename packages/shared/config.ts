@@ -43,6 +43,17 @@ export const PENDING_TOKEN_TTL_SECONDS = 300;
 export const TOKEN_BYTES = 32;
 
 /* -------------------------------------------------------------------------- */
+/* TOTP                                                                       */
+/* -------------------------------------------------------------------------- */
+
+/** RFC 6238 time step. */
+export const TOTP_STEP_SECONDS = 30;
+/** Number of digits in a TOTP code. */
+export const TOTP_DIGITS = 6;
+/** Steps accepted on either side of the current step. */
+export const TOTP_WINDOW_STEPS = 1;
+
+/* -------------------------------------------------------------------------- */
 /* Invites, resets, and audit retention                                       */
 /* -------------------------------------------------------------------------- */
 

@@ -1,61 +1,317 @@
-import { KEY_SUITE } from '@bothy/shared/config';
 import type { HealthResponse, PublicConfig } from '@bothy/shared';
-import { z } from 'zod';
+import {
+  KEY_SUITE,
+  MAX_JSON_BODY_BYTES,
+  RATE_LIMITS,
+} from '@bothy/shared/config';
+import type { z } from 'zod';
 
 import type { AppConfig } from './config';
-import { jsonError, jsonResponse } from './http';
+import {
+  clientIp,
+  consumeRateLimit,
+  ipSubject,
+} from './auth/rate-limit';
+import {
+  emptyQuery,
+  loginPasswordBody,
+  loginTotpBody,
+  registerBody,
+  saltQuery,
+  setupAccountBody,
+} from './auth/validation';
+import {
+  accountPasswordBody,
+  auditQuery,
+  createInviteBody,
+  deleteInvite,
+  deleteMember,
+  getAudit,
+  getInvites,
+  getMembers,
+  inviteIdParams,
+  inviteValidateBody,
+  memberIdParams,
+  memberRoleBody,
+  patchMember,
+  postAccountPassword,
+  postInvite,
+  postInviteValidate,
+  postMemberReset,
+  postReset,
+  postResetValidate,
+  resetSubmitBody,
+  resetValidateBody,
+} from './routes/admin';
+import {
+  countAccounts,
+  getSalt,
+  getSession,
+  getSetupStatus,
+  postLoginPassword,
+  postLoginTotp,
+  postLogout,
+  postRegister,
+  postSetupAccount,
+  type AuthContext,
+} from './routes/auth';
+import { jsonError, jsonResponse, rateLimited } from './http';
 
-/**
- * The M1 health and config routes have no query parameters. Strict empty
- * schemas make unknown or duplicate query keys a `bad_request` before any
- * handler runs.
- */
-const emptyQuery = z.strictObject({});
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
-interface QuerySchema {
-  safeParse(input: unknown): { readonly success: boolean };
+interface RouteInput {
+  readonly query: unknown;
+  readonly params: unknown;
+  readonly body: unknown;
 }
 
 interface Route {
-  readonly query: QuerySchema;
-  readonly handle: (config: AppConfig) => unknown;
+  readonly method: HttpMethod;
+  readonly mutation: boolean;
+  readonly query: z.ZodType;
+  readonly params: z.ZodType | null;
+  readonly body: z.ZodType | null;
+  readonly handle: (ctx: AuthContext, input: RouteInput) => Promise<Response>;
 }
 
-function publicConfig(config: AppConfig): PublicConfig {
-  // M1 placeholders: the bootstrap/setup flow arrives in M2, and GIF search
-  // and push are not implemented until M7/M8. Never advertise a capability the
-  // running build cannot serve. Replace these as the corresponding milestones
-  // land.
-  const setupRequired = true;
-  const gifEnabled = false;
-  const pushEnabled = false;
+interface RouteEntry {
+  readonly pattern: string;
+  readonly dynamic: boolean;
+  readonly methods: ReadonlyMap<HttpMethod, Route>;
+}
 
+function entry(pattern: string, routes: readonly Route[]): RouteEntry {
+  const methods = new Map<HttpMethod, Route>();
+  for (const route of routes) {
+    methods.set(route.method, route);
+  }
   return {
-    serverName: config.serverName,
-    setupRequired,
-    gifEnabled,
-    pushEnabled,
-    selfPasswordChangeEnabled: config.allowSelfPasswordChange,
-    keySuite: KEY_SUITE,
+    pattern,
+    dynamic: pattern.includes('/:'),
+    methods,
   };
 }
 
-const routes: ReadonlyMap<string, Route> = new Map([
-  [
-    '/api/health',
-    {
-      query: emptyQuery,
-      handle: () => ({ ok: true } satisfies HealthResponse),
-    },
-  ],
-  [
-    '/api/config',
-    {
-      query: emptyQuery,
-      handle: publicConfig,
-    },
-  ],
-]);
+function getRoute<Q>(
+  query: z.ZodType<Q>,
+  handle: (ctx: AuthContext, query: Q) => Promise<Response>,
+): Route {
+  return {
+    method: 'GET',
+    mutation: false,
+    query,
+    params: null,
+    body: null,
+    handle: (ctx, input) => handle(ctx, input.query as Q),
+  };
+}
+
+function postRoute<B>(
+  body: z.ZodType<B>,
+  handle: (ctx: AuthContext, body: B) => Promise<Response>,
+): Route {
+  return {
+    method: 'POST',
+    mutation: true,
+    query: emptyQuery,
+    params: null,
+    body,
+    handle: (ctx, input) => handle(ctx, input.body as B),
+  };
+}
+
+function mutationRoute(handle: (ctx: AuthContext) => Promise<Response>): Route {
+  return {
+    method: 'POST',
+    mutation: true,
+    query: emptyQuery,
+    params: null,
+    body: null,
+    handle: (ctx) => handle(ctx),
+  };
+}
+
+function patchRoute<P, B>(
+  params: z.ZodType<P>,
+  body: z.ZodType<B>,
+  handle: (ctx: AuthContext, params: P, body: B) => Promise<Response>,
+): Route {
+  return {
+    method: 'PATCH',
+    mutation: true,
+    query: emptyQuery,
+    params,
+    body,
+    handle: (ctx, input) =>
+      handle(ctx, input.params as P, input.body as B),
+  };
+}
+
+function deleteRoute<P>(
+  params: z.ZodType<P>,
+  handle: (ctx: AuthContext, params: P) => Promise<Response>,
+): Route {
+  return {
+    method: 'DELETE',
+    mutation: true,
+    query: emptyQuery,
+    params,
+    body: null,
+    handle: (ctx, input) => handle(ctx, input.params as P),
+  };
+}
+
+function postParamsMutationRoute<P>(
+  params: z.ZodType<P>,
+  handle: (ctx: AuthContext, params: P) => Promise<Response>,
+): Route {
+  return {
+    method: 'POST',
+    mutation: true,
+    query: emptyQuery,
+    params,
+    body: null,
+    handle: (ctx, input) => handle(ctx, input.params as P),
+  };
+}
+
+async function localRateLimit(
+  ctx: AuthContext,
+  policy: (typeof RATE_LIMITS)[keyof typeof RATE_LIMITS],
+  subject: string,
+): Promise<Response | null> {
+  const decision = await consumeRateLimit(ctx.db, policy, subject, ctx.now);
+  return decision.allowed ? null : rateLimited(decision.retryAfterSeconds);
+}
+
+async function handleHealth(ctx: AuthContext): Promise<Response> {
+  const limited = await localRateLimit(ctx, RATE_LIMITS.configHealth, ipSubject(ctx.ip));
+  if (limited !== null) {
+    return limited;
+  }
+  return jsonResponse({ ok: true } satisfies HealthResponse);
+}
+
+async function handleConfig(ctx: AuthContext): Promise<Response> {
+  const limited = await localRateLimit(ctx, RATE_LIMITS.configHealth, ipSubject(ctx.ip));
+  if (limited !== null) {
+    return limited;
+  }
+
+  // M2: setupRequired comes from D1. GIF search and push stay absent until
+  // M7/M8; never advertise a capability this build cannot serve.
+  const config: PublicConfig = {
+    serverName: ctx.config.serverName,
+    setupRequired: (await countAccounts(ctx.db)) === 0,
+    gifEnabled: false,
+    pushEnabled: false,
+    selfPasswordChangeEnabled: ctx.config.allowSelfPasswordChange,
+    keySuite: KEY_SUITE,
+  };
+  return jsonResponse(config);
+}
+
+const routeEntries: readonly RouteEntry[] = [
+  entry('/api/health', [getRoute(emptyQuery, handleHealth)]),
+  entry('/api/config', [getRoute(emptyQuery, handleConfig)]),
+  entry('/api/setup', [getRoute(emptyQuery, getSetupStatus)]),
+  entry('/api/accounts/salt', [getRoute(saltQuery, getSalt)]),
+  entry('/api/setup/account', [postRoute(setupAccountBody, postSetupAccount)]),
+  entry('/api/register', [postRoute(registerBody, postRegister)]),
+  entry('/api/login/password', [postRoute(loginPasswordBody, postLoginPassword)]),
+  entry('/api/login/totp', [postRoute(loginTotpBody, postLoginTotp)]),
+  entry('/api/logout', [mutationRoute(postLogout)]),
+  entry('/api/session', [getRoute(emptyQuery, getSession)]),
+  entry('/api/members', [getRoute(emptyQuery, getMembers)]),
+  entry('/api/members/:id', [
+    patchRoute(memberIdParams, memberRoleBody, patchMember),
+    deleteRoute(memberIdParams, deleteMember),
+  ]),
+  entry('/api/members/:id/reset', [
+    postParamsMutationRoute(memberIdParams, postMemberReset),
+  ]),
+  entry('/api/invites', [
+    getRoute(emptyQuery, getInvites),
+    postRoute(createInviteBody, postInvite),
+  ]),
+  entry('/api/invites/validate', [
+    postRoute(inviteValidateBody, postInviteValidate),
+  ]),
+  entry('/api/invites/:id', [deleteRoute(inviteIdParams, deleteInvite)]),
+  entry('/api/reset/validate', [postRoute(resetValidateBody, postResetValidate)]),
+  entry('/api/reset', [postRoute(resetSubmitBody, postReset)]),
+  entry('/api/account/password', [
+    postRoute(accountPasswordBody, postAccountPassword),
+  ]),
+  entry('/api/audit', [getRoute(auditQuery, getAudit)]),
+];
+
+const staticRoutes = new Map<string, RouteEntry>();
+const dynamicRoutes: RouteEntry[] = [];
+for (const routeEntry of routeEntries) {
+  if (routeEntry.dynamic) {
+    dynamicRoutes.push(routeEntry);
+  } else {
+    staticRoutes.set(routeEntry.pattern, routeEntry);
+  }
+}
+
+interface MatchedEntry {
+  readonly entry: RouteEntry;
+  readonly params: Record<string, string> | null;
+}
+
+function matchPattern(
+  pattern: string,
+  pathname: string,
+): Record<string, string> | null {
+  const patternParts = pattern.split('/');
+  const pathParts = pathname.split('/');
+  if (patternParts.length !== pathParts.length) {
+    return null;
+  }
+
+  const params: Record<string, string> = {};
+  for (let index = 0; index < patternParts.length; index += 1) {
+    const expected = patternParts[index] ?? '';
+    const actual = pathParts[index] ?? '';
+    if (expected.startsWith(':')) {
+      if (actual.length === 0) {
+        return null;
+      }
+      let decoded: string;
+      try {
+        decoded = decodeURIComponent(actual);
+      } catch {
+        return null;
+      }
+      params[expected.slice(1)] = decoded;
+    } else if (expected !== actual) {
+      return null;
+    }
+  }
+  return params;
+}
+
+function findEntry(pathname: string): MatchedEntry | null {
+  // Exact routes win, so `/api/invites/validate` is never treated as `:id`.
+  const exact = staticRoutes.get(pathname);
+  if (exact !== undefined) {
+    return { entry: exact, params: null };
+  }
+
+  for (const routeEntry of dynamicRoutes) {
+    const params = matchPattern(routeEntry.pattern, pathname);
+    if (params !== null) {
+      return { entry: routeEntry, params };
+    }
+  }
+  return null;
+}
+
+function allowedMethods(routeEntry: RouteEntry): string {
+  return [...routeEntry.methods.keys()].join(', ');
+}
 
 function readQuery(url: URL): Record<string, string> | null {
   const keys = new Set<string>();
@@ -72,29 +328,159 @@ function readQuery(url: URL): Record<string, string> | null {
   return Object.fromEntries(url.searchParams);
 }
 
-export function handleRequest(request: Request, config: AppConfig): Response {
+function badRequest(): Response {
+  return jsonError(400, 'bad_request', 'Bad request');
+}
+
+function isJsonContentType(value: string | null): boolean {
+  if (value === null) {
+    return false;
+  }
+  return value.split(';')[0]?.trim().toLowerCase() === 'application/json';
+}
+
+type BodyRead = { readonly ok: true; readonly bytes: Uint8Array } | { readonly ok: false };
+
+/**
+ * Read at most MAX_JSON_BODY_BYTES. Content-Length is never trusted and
+ * chunked bodies are capped the same way.
+ */
+async function readBodyCapped(request: Request): Promise<BodyRead> {
+  const stream = request.body;
+  if (stream === null) {
+    return { ok: true, bytes: new Uint8Array(0) };
+  }
+
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    if (value !== undefined) {
+      total += value.length;
+      if (total > MAX_JSON_BODY_BYTES) {
+        await reader.cancel();
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return { ok: true, bytes };
+}
+
+function methodNotAllowed(allow?: string): Response {
+  return jsonError(405, 'method_not_allowed', 'Method not allowed',
+    allow === undefined ? {} : { allow });
+}
+
+/**
+ * Single API entry point. Order matters:
+ * route -> method -> origin -> mutation header -> query/params/body validation.
+ * OPTIONS and HEAD therefore return method_not_allowed with no CORS headers,
+ * even when the request carries no Origin or X-Bothy header.
+ */
+export async function handleRequest(
+  request: Request,
+  config: AppConfig,
+  db: D1Database,
+): Promise<Response> {
   const url = new URL(request.url);
+  const matched = findEntry(url.pathname);
 
-  if (request.method !== 'GET') {
-    return jsonError(405, 'method_not_allowed', 'Method not allowed', 'GET');
-  }
-
-  // GET/HEAD reads may omit Origin; a supplied Origin must be the exact
-  // configured origin. `Origin: null` therefore falls through as a mismatch.
-  const origin = request.headers.get('Origin');
-  if (origin !== null && origin !== config.allowedOrigin) {
-    return jsonError(403, 'forbidden', 'Forbidden');
-  }
-
-  const route = routes.get(url.pathname);
-  if (route === undefined) {
+  if (matched === null) {
+    if (request.method === 'OPTIONS') {
+      return methodNotAllowed();
+    }
     return jsonError(404, 'not_found', 'Not found');
   }
 
-  const query = readQuery(url);
-  if (query === null || !route.query.safeParse(query).success) {
-    return jsonError(400, 'bad_request', 'Bad request');
+  const route = matched.entry.methods.get(request.method as HttpMethod);
+  if (route === undefined) {
+    return methodNotAllowed(allowedMethods(matched.entry));
   }
 
-  return jsonResponse(route.handle(config));
+  const origin = request.headers.get('Origin');
+  if (route.mutation) {
+    if (origin === null || origin !== config.allowedOrigin) {
+      return jsonError(403, 'forbidden', 'Forbidden');
+    }
+  } else if (origin !== null && origin !== config.allowedOrigin) {
+    return jsonError(403, 'forbidden', 'Forbidden');
+  }
+
+  if (route.mutation && request.headers.get('X-Bothy') !== '1') {
+    return jsonError(403, 'forbidden', 'Forbidden');
+  }
+
+  const query = readQuery(url);
+  if (query === null) {
+    return badRequest();
+  }
+  const parsedQuery = route.query.safeParse(query);
+  if (!parsedQuery.success) {
+    return badRequest();
+  }
+
+  let parsedParams: unknown = null;
+  if (route.params !== null) {
+    const params = route.params.safeParse(matched.params ?? {});
+    if (!params.success) {
+      return badRequest();
+    }
+    parsedParams = params.data;
+  }
+
+  const ctx: AuthContext = {
+    request,
+    config,
+    db,
+    now: new Date(),
+    ip: clientIp(request),
+  };
+
+  if (route.body === null) {
+    return route.handle(ctx, {
+      query: parsedQuery.data,
+      params: parsedParams,
+      body: null,
+    });
+  }
+
+  if (!isJsonContentType(request.headers.get('Content-Type'))) {
+    return jsonError(415, 'unsupported_media_type', 'Unsupported media type');
+  }
+
+  const body = await readBodyCapped(request);
+  if (!body.ok) {
+    return jsonError(413, 'payload_too_large', 'Payload too large');
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(new TextDecoder().decode(body.bytes));
+  } catch {
+    return badRequest();
+  }
+
+  const parsedBody = route.body.safeParse(parsedJson);
+  if (!parsedBody.success) {
+    return badRequest();
+  }
+
+  return route.handle(ctx, {
+    query: parsedQuery.data,
+    params: parsedParams,
+    body: parsedBody.data,
+  });
 }

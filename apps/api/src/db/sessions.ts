@@ -65,6 +65,20 @@ export async function deleteSessionsForAccount(
   return result.meta.changes;
 }
 
+/** Drop every session for an account except the one supplied. */
+export async function deleteOtherSessionsForAccount(
+  db: D1Database,
+  accountId: number,
+  keepSessionId: string,
+): Promise<number> {
+  const result = await runStatement(
+    db,
+    `DELETE FROM sessions WHERE account_id = ? AND id <> ?`,
+    [accountId, keepSessionId],
+  );
+  return result.meta.changes;
+}
+
 export async function touchSession(
   db: D1Database,
   id: string,
