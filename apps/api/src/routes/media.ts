@@ -11,8 +11,13 @@ import { z } from 'zod';
 import { requireSession } from '../auth/guards';
 import { accountSubject, consumeRateLimit } from '../auth/rate-limit';
 import { BLOB_MIN_BYTES, BLOB_VERSION } from '../crypto';
-import { getMedia, insertMedia } from '../db';
-import { jsonError, jsonResponse, rateLimited } from '../http';
+import { getMedia, insertMedia, mediaObjectKey } from '../db';
+import {
+  applyBaseSecurityHeaders,
+  jsonError,
+  jsonResponse,
+  rateLimited,
+} from '../http';
 import type { AuthContext } from './auth';
 
 /* -------------------------------------------------------------------------- */
@@ -63,10 +68,6 @@ async function enforce(
 ): Promise<Response | null> {
   const decision = await consumeRateLimit(ctx.db, policy, subject, ctx.now);
   return decision.allowed ? null : rateLimited(decision.retryAfterSeconds);
-}
-
-function mediaObjectKey(id: string): string {
-  return `media/${id}`;
 }
 
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -180,12 +181,14 @@ export async function getMediaObject(
     return notFound();
   }
 
+  const headers = new Headers({
+    'Content-Type': 'application/octet-stream',
+    'Cache-Control': 'private, max-age=31536000, immutable',
+  });
+  applyBaseSecurityHeaders(headers);
+
   return new Response(await object.arrayBuffer(), {
     status: 200,
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'Cache-Control': 'private, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers,
   });
 }

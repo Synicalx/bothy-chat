@@ -168,3 +168,65 @@ describe('content type and body handling', () => {
     }
   });
 });
+
+describe('security headers and CORS on every response shape', () => {
+  it('sets the full header set on success and error responses without CORS', async () => {
+    const responses = [
+      { name: '200', response: await requestApi('/api/health') },
+      { name: '401', response: await requestApi('/api/session') },
+      { name: '404', response: await requestApi('/api/nope') },
+      {
+        name: '405',
+        response: await requestApi('/api/health', { method: 'HEAD' }),
+      },
+      {
+        name: '403',
+        response: await requestApi('/api/health', {
+          origin: 'https://evil.example.com',
+        }),
+      },
+      {
+        name: '415',
+        response: await requestApi('/api/login/password', {
+          method: 'POST',
+          origin: TEST_ORIGIN,
+          headers: { 'Content-Type': 'text/plain', 'X-Bothy': '1' },
+          body: JSON.stringify({ ...VALID_LOGIN, authKey: makeAuthKey() }),
+        }),
+      },
+    ];
+
+    for (const { name, response } of responses) {
+      expect(response.status, name).toBe(Number(name));
+      expectBaseHeaders(response);
+      expectNoCors(response);
+    }
+  });
+});
+
+describe('invite and reset secrets', () => {
+  it('accepts secrets only in POST bodies, never in paths or queries', async () => {
+    for (const path of [
+      '/api/invites/validate?code=secret-code',
+      '/api/reset/validate?token=secret-token',
+      '/api/reset?token=secret-token',
+    ]) {
+      const response = await requestApi(path);
+      expect(response.status, path).toBe(405);
+      expect(response.headers.get('Allow'), path).toBe('POST');
+      expect(await response.text()).not.toContain('secret-');
+    }
+
+    const invite = await requestJson('/api/invites/validate', {
+      code: 'secret-invite-code',
+    });
+    expect(invite.status).toBe(403);
+    expect(await invite.text()).not.toContain('secret-invite-code');
+
+    const reset = await requestJson('/api/reset/validate', {
+      token: 'secret-reset-token',
+    });
+    expect(reset.status).toBe(403);
+    expect(await reset.text()).not.toContain('secret-reset-token');
+  });
+});

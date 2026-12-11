@@ -1,0 +1,15 @@
+# Cloudflare Pages response headers for the static app shell.
+#
+# The separately routed Worker owns /api/* on the deployed hostname and sets its
+# own headers. Pages must never cache API responses; the rule below is a
+# defensive fallback for local previews or a misconfigured route.
+/api/*
+  Cache-Control: no-store
+
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://static.klipy.com https://static1.klipy.com https://static2.klipy.com; media-src 'self' blob:; connect-src 'self' https://api.klipy.com; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests

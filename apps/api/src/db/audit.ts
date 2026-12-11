@@ -3,7 +3,7 @@ import {
   AUDIT_ENTRIES_MAX,
 } from '@bothy/shared/config';
 
-import { queryAll, queryOne, requireRow } from './query';
+import { queryAll, queryOne, requireRow, runStatement } from './query';
 import type {
   AdminAuditRow,
   ListAdminAuditOptions,
@@ -38,6 +38,19 @@ export async function writeAdminAudit(
   );
 
   return requireRow(row, 'writeAdminAudit');
+}
+
+/** Remove audit rows older than the retention cutoff. */
+export async function deleteAdminAuditBefore(
+  db: D1Database,
+  cutoff: string,
+): Promise<number> {
+  const result = await runStatement(
+    db,
+    `DELETE FROM admin_audit WHERE created_at < ?`,
+    [cutoff],
+  );
+  return result.meta.changes;
 }
 
 export async function listAdminAudit(

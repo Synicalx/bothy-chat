@@ -17,6 +17,11 @@ const MEDIA_COLUMNS = `
 
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
+/** R2 object key for a media row. Shared by upload, download, and retention. */
+export function mediaObjectKey(id: string): string {
+  return `media/${id}`;
+}
+
 export function mediaRetentionCutoff(now: Date): string {
   return new Date(now.getTime() - MEDIA_RETENTION_DAYS * DAY_MS).toISOString();
 }

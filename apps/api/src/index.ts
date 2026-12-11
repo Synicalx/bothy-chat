@@ -1,5 +1,6 @@
 import { ConfigError, getConfig, type RawEnv } from './config';
 import { internalError } from './http';
+import { runRetention } from './retention';
 import { handleRequest } from './router';
 
 export default {
@@ -23,6 +24,30 @@ export default {
         );
       }
       return internalError();
+    }
+  },
+
+  async scheduled(
+    controller: ScheduledController,
+    env: RawEnv,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    try {
+      // Parse once so a half-configured deployment fails loudly instead of
+      // running retention against the wrong instance.
+      getConfig(env);
+      await runRetention(
+        { DB: env.DB, MEDIA: env.MEDIA },
+        new Date(controller.scheduledTime),
+      );
+    } catch (error) {
+      // A scheduled failure must be visible without leaking configuration,
+      // bodies, tokens, keys, endpoints, or media metadata.
+      console.error(
+        JSON.stringify({
+          event: error instanceof ConfigError ? 'config_error' : 'retention_error',
+        }),
+      );
     }
   },
 } satisfies ExportedHandler<RawEnv>;

@@ -269,6 +269,17 @@ button:focus-visible {
   background: var(--surface-raised);
 }
 
+.button-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: #2a1614;
+}
+
+.button-danger:hover {
+  border-color: #ffc9bf;
+  background: #ffc9bf;
+}
+
 .link-button {
   min-height: auto;
   margin-top: 0;
@@ -1365,6 +1376,20 @@ button:disabled {
   margin-top: 1rem;
 }
 
+.confirm-dialog-body {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.confirm-dialog-body p {
+  margin: 0;
+}
+
+.confirm-dialog-actions {
+  margin-top: 1.25rem;
+}
+
 .checkbox-field {
   display: flex;
   align-items: center;
@@ -1552,6 +1577,24 @@ button:disabled {
   margin: 0.9rem 0 0;
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+.settings-description {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.settings-action {
+  margin-top: 1.25rem;
+}
+
+.settings-action-note {
+  margin-top: 1rem;
+}
+
+.settings-danger-section h2 {
+  color: var(--danger);
 }
 
 .install-banner {

@@ -66,9 +66,10 @@ preview_bucket_name = "bothy-media-example-preview"
 # ---------------------------------------------------------------------------
 # Retention cron (M9)
 # ---------------------------------------------------------------------------
-# Uncomment once the scheduled handler exists.
-# [triggers]
-# crons = ["17 3 * * *"]
+# Daily at 03:17 UTC. The scheduled handler prunes expired media, login pending
+# rows, password resets, rate-limit buckets, and audit rows in bounded batches.
+[triggers]
+crons = ["17 3 * * *"]
 
 # ---------------------------------------------------------------------------
 # Observability

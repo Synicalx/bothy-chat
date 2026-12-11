@@ -1,8 +1,10 @@
-# Deploying Bothy (M8 PWA and Web Push)
+# Deploying Bothy (M9 Hardening, Retention, and Exports)
 
-This is the fresh-clone deployment path for the **M8 PWA and Web Push** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database and R2 bucket, applies the initial schema, and optionally loads the development seed.
+This is the fresh-clone deployment path for the **M9 Hardening, Retention, Moderation, and Exports** milestone. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It also creates the D1 database and R2 bucket, applies the initial schema, configures the daily retention cron, and optionally loads the development seed.
 
-M7 GIFs are complete and pushed. The Worker has the auth, invite, reset, key-delivery, channels, sync, message-send, media-upload/download, and push-subscription API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, a working composer with a plaintext outbox, retry, and rotation recovery, encrypted inline images and video, and the client-direct KLIPY GIF picker. M8 adds the installable PWA, the install prompt, a `/settings` screen with read-only Profile details and per-device notification opt-in, and VAPID Web Push. M8 is implemented and covered by automated tests; manual install and notification checks still need a deployed instance with VAPID keys. Retention, exports, and the admin settings/invite/member UI are later milestones.
+M7 GIFs are complete and pushed. M8 PWA and Web Push is complete and pushed (`025078e`), with CI green; manual install and notification checks still need a deployed instance with VAPID keys. M9 is implemented and covered by automated tests: security headers, the retention cron, audit retention, and the local export and clear-device UI. The deployed acceptance walk — header scan, cron trigger, and real-device export/clear checks — is still pending.
+
+The Worker has the auth, invite, reset, key-delivery, channels, sync, message-send, media-upload/download, push-subscription, and admin audit-read API. The browser has real setup, join, login, unlock, waiting, and reset screens, key grants and rotation, the channel sidebar and mobile drawer, admin channel management, unread badges, the decrypted timeline, a working composer with a plaintext outbox, retry, and rotation recovery, encrypted inline images and video, the client-direct KLIPY GIF picker, and the installable PWA with generic Web Push. M9 adds hardened response headers on Pages and the Worker, a daily batched retention sweep, and a `/settings` export and clear-device path. The admin settings/invite/member UI, audit UI, avatar UI, self-password-change UI, and setup/deploy scripts are later milestones.
 
 GIFs are a deliberate privacy exception. The browser calls `api.klipy.com` directly for search and loads GIF media directly from KLIPY's static hosts. The Worker never proxies, caches, downloads, re-uploads, encrypts, or stores GIF media on R2. KLIPY sees each member's IP address and their search and GIF requests, and recipients contact KLIPY directly when rendering a GIF. Uploaded images and video remain end-to-end encrypted.
 
@@ -103,6 +105,26 @@ pnpm wrangler r2 bucket create bothy-media-preview
 Copy the two bucket names into the `[[r2_buckets]]` block. The `bothy-media-example` names in the example file are placeholders only.
 
 Resource IDs are instance-specific and must never be committed.
+
+### Retention cron
+
+The copied `wrangler.toml` includes the daily trigger from the example. Confirm it is present so the deployed Worker runs the retention sweep:
+
+```toml
+[triggers]
+crons = ["17 3 * * *"]
+```
+
+The cron runs once a day at 03:17 UTC. It is batched at `MEDIA_RETENTION_BATCH_SIZE` (50) rows per pass, so a large backlog may take several daily runs to drain. That is expected: the sweep is idempotent and the next run continues where the last one stopped. It removes:
+
+- Uploaded media older than `MEDIA_RETENTION_DAYS` (90) whose `deleted_at` is null and whose `kind` is not `avatar`: the R2 object is deleted and the row is marked deleted.
+- Expired `login_pending` and `password_resets` rows.
+- `rate_limits` rows whose window is more than one day old.
+- `admin_audit` rows older than `AUDIT_RETENTION_DAYS` (180).
+
+It never deletes accounts, channels, keys, unexpired media, avatars, or text messages. GIFs are provider-hosted and have no R2 object, so retention never touches them. If the trigger is absent, the app still works; media and old rows simply accumulate until a trigger is added.
+
+The example configuration enables this trigger, so the copied `wrangler.toml` should contain it. Without a cron trigger, the sweep does not run. Local development does not need it; the manual verification step below can invoke the scheduled handler once if you want to exercise it.
 
 ### Apply the schema and development seed
 
@@ -286,6 +308,8 @@ pnpm wrangler pages deploy apps/web/dist --project-name <pages-project>
 
 Wrangler may warn that `wrangler.toml` lacks `pages_build_output_dir`. The command supplies `apps/web/dist` explicitly, so that warning is safe to ignore for this Pages deployment.
 
+The build copies `apps/web/public/_headers` into `apps/web/dist/_headers`. Pages applies it automatically on deploy, so the static app sends the same baseline security headers as the API plus a working app CSP. Do not add a second `_headers` file at the repository root, and do not weaken the CSP to make a shortcut work.
+
 `<pages-project>` is your own project name, for example `bothy-example`. The output directory is `apps/web/dist`; do not deploy the repository root.
 
 Manual fallback: create the Pages project and upload the same `apps/web/dist` directory through the Cloudflare dashboard. The result must be the same static build.
@@ -337,6 +361,32 @@ curl -sSI https://chat.example.com/
 
 Expected: HTTP 200 and an HTML response from Pages.
 
+### Security headers
+
+Check the JSON API headers with a GET request (the API does not document `HEAD`):
+
+```bash
+curl -sS -D - -o /dev/null https://chat.example.com/api/health
+```
+
+Expected: `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, a restrictive `Content-Security-Policy`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security: max-age=31536000; includeSubDomains`. There must be no `Access-Control-Allow-Origin` header.
+
+Check the static app headers:
+
+```bash
+curl -sSI https://chat.example.com/
+```
+
+Expected: the same baseline, plus the app CSP that allows same-origin scripts, inline styles, KLIPY image hosts, and client-direct `api.klipy.com` connections. If these headers are missing, the Pages build did not include `_headers`; rebuild and redeploy `apps/web/dist`.
+
+Check a media response after sending an encrypted image or video. Use the browser's Network panel on the media request, or a throwaway cookie jar file; never paste a session cookie into a command-line argument or shell history. Expected headers: `Content-Type: application/octet-stream`, `Cache-Control: private, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff`, HSTS, `Referrer-Policy: no-referrer`, frame denial, the restrictive CSP, and the closed `Permissions-Policy`.
+
+### Retention and audit
+
+Retention cannot be observed by waiting in a fresh deployment. Confirm the trigger in the Cloudflare dashboard under the Worker's **Settings → Triggers → Cron Triggers**, where `17 3 * * *` should appear after the Worker deploy. To exercise the scheduled handler locally, use `pnpm wrangler dev --test-scheduled` and request the scheduled test URL that Wrangler prints. The sweep must be safe to run repeatedly: a second run removes nothing new and does not touch text, accounts, channels, keys, avatars, or unexpired media.
+
+With an admin session, confirm the audit read endpoint returns newest-first entries and caps the page. Use the browser's Network panel or an authenticated client, not a session cookie pasted into a shell command. Expected: JSON `entries` with actor, action, target, and time, never message content, keys, tokens, codes, or bodies. Entries older than 180 days are removed by the cron; the endpoint itself does not delete anything.
+
 ### First run in the browser
 
 1. Open `https://chat.example.com/`. With no account yet, the app routes to `/setup`.
@@ -347,12 +397,27 @@ Expected: HTTP 200 and an HTML response from Pages.
 6. If you reload in a new tab, the cached key is used. A cleared device shows the unlock screen and asks for the password only.
 7. Open `/settings`. Profile details are read-only. If VAPID is configured, the Notifications section appears; enable it and accept the browser permission prompt. On iOS, install to the home screen first via Share -> Add to Home Screen, then enable notifications. A test message from another account should produce one generic notification with no message content.
 8. If the browser offers it, the install banner appears once. Dismissing it is remembered, and it never blocks chat.
+9. In `/settings`, choose **Export this device** and confirm. The browser downloads `bothy-export-YYYY-MM-DD.json`, an unencrypted local snapshot of this device's messages, channels, members, read state, and cached media. Check that it contains no key material, server keys, tokens, TOTP secrets, or outbox entries, and store it accordingly because anyone who opens it can read it.
+10. Choose **Log out and clear this device** and confirm. Every local IndexedDB store, including the key cache, is emptied and the session is signed out. The server account and messages remain. Reopening the app asks you to log in and then unlock, which proves the local wipe and the key re-delivery path both work.
 
 A second member needs an invite. The invite API exists, but the admin invite UI arrives with the later admin screens. Until then, create an invite with `POST /api/invites` and a fresh `X-TOTP-Code` header, then open the returned `/join#<code>` link. The new member waits on the waiting screen until an open member with the key lets them in.
 
 Text and encrypted media messaging work in M6. M7 adds a client-direct GIF picker when `KLIPY_API_KEY` is set. GIFs are hotlinked from KLIPY, not stored or end-to-end encrypted by Bothy, and every member's browser contacts KLIPY directly to display them. With no key, the GIF button stays hidden. A media blob missing from R2, or purged later by retention, renders an "expired" placeholder while the message text stays visible.
 
 M8 makes the app installable and adds `/settings`. With VAPID configured, each device can opt into push from `/settings`; notifications are generic and contain no message content. On iOS, install the app to the home screen first. Without VAPID, the Notifications section is absent and the rest of the app works normally.
+
+M9 adds hardened headers on Pages and the Worker, a daily batched retention sweep, and the local export and clear-device actions in `/settings`. Media older than 90 days is purged from R2, but text messages are never deleted. Avatars are never purged. Export is plaintext JSON, so treat the download as sensitive; clear-device removes local data and logs out, but never deletes the server account.
+
+## Optional edge rules (WAF and rate limiting)
+
+The Worker enforces same-origin checks, method and content-type allowlists, body caps, auth, roles, step-up TOTP, rate limits, and audit rows by itself. Cloudflare WAF, bot, geo, and rate-limiting rules are optional outer layers on your own account. They do not replace the Worker controls: a stolen session passes the WAF.
+
+- **Rate limiting.** The Worker already limits every route, with 429 plus `Retry-After`. A Cloudflare rate-limiting rule is useful only if the instance attracts attention; tune it to your expected traffic so normal polling is not blocked.
+- **WAF and bot rules.** Managed rules and bot fight mode are reasonable. Test that they do not block the Pages assets or the `/api/*` Worker route.
+- **Geo restriction.** A WAF rule can allow only your country. Country lookup is IP based, so a member on a VPN may look foreign. The app has no country logic.
+- **Access.** Do not put Cloudflare Access in front of Pages; it breaks the app's own login. Protect the Cloudflare account itself with strong credentials and MFA instead.
+
+Document any rule you add. A rule that silently blocks `/api/*` looks like an app outage.
 
 ## Troubleshooting
 
@@ -381,6 +446,13 @@ M8 makes the app installable and adds `/settings`. With VAPID configured, each d
 | Push fails for every device | The VAPID public and private keys do not match, or one is malformed | Regenerate the pair with `npx web-push generate-vapid-keys`, redeploy both, and re-enable notifications on each device |
 | Notifications stopped after a redeploy | The VAPID pair was rotated, which invalidates existing subscriptions | Re-enable notifications on each device; rotate VAPID keys only deliberately |
 | Notifications arrive with no message content | This is by design: push has an empty payload | Open the app to decrypt and read the message; never add content to push |
+| Security headers are missing on the static app | `apps/web/public/_headers` was not copied into the build, or Pages was not redeployed | Rebuild `apps/web/dist`, confirm `_headers` exists there, and redeploy the Pages project |
+| Media responses lack HSTS or the restrictive CSP | The Worker was not redeployed after the M9 header change | Redeploy the Worker and recheck a media response |
+| Old media is never purged | The `[triggers]` cron block is missing from `wrangler.toml`, or the Worker was not redeployed | Confirm the active `[triggers] crons = ["17 3 * * *"]` block from `wrangler.example.toml` is present, redeploy, and confirm the trigger under the Worker's Settings → Triggers in the dashboard |
+| The retention sweep seems to remove only some rows | The pass is batched at 50 rows by design | Wait for the next daily run; do not raise the batch size without checking the CPU budget |
+| Export does not download | The browser blocked the object URL or the click | Allow downloads for the origin and try again; the file is generated locally and never uploaded |
+| Export file contains no media | This device never cached those blobs, or they were already cleared | Export only includes media cached locally; the server still holds unexpired encrypted blobs |
+| Clear-device logs out but data reappears | The app was reopened from a different browser profile or storage partition | Clear that profile too; clear-device only wipes the current origin's IndexedDB |
 | `pnpm install --frozen-lockfile` fails in CI | `pnpm-lock.yaml` is missing or out of date | Run `pnpm install` locally and commit the lockfile |
 
 ## Secret handling
@@ -393,13 +465,16 @@ M8 makes the app installable and adds `/settings`. With VAPID configured, each d
 - `KLIPY_API_KEY` is the exception to the usual secret rule: it is a public client key served through `/api/config`. Rotating it only breaks GIF search until the new value is deployed; it cannot expose messages or accounts.
 - `VAPID_PRIVATE_KEY` is a server secret. Upload it with the interactive prompt, never as an argument, and never return it from an endpoint. The matching `VAPID_PUBLIC_KEY` is public by design. Rotating the pair invalidates every existing push subscription, so members must re-enable notifications.
 - The seed's key-like values are random placeholders, not real crypto. They are not production secrets, but they must never be used as if they were real key material.
+- A local export is **not encrypted**. It contains decrypted messages and cached media for the exporting account, so treat the download like the device itself. Do not upload it to a shared drive, paste it into a ticket, or send it through chat. The export excludes key material, server keys, tokens, TOTP secrets, and the outbox.
 
-## After M8
+## After M9
 
-M8 adds the installable PWA, the install prompt, the `/settings` screen with read-only Profile details and per-device notification opt-in, and VAPID Web Push. Push requests carry no payload: the Worker sends an empty request, the service worker shows one generic notification, and the message content is read only after the app opens and decrypts it. There is no AES-GCM and no notification preview.
+M9 hardens the deployment: every Worker JSON response is `no-store` and `nosniff`, every response carries HSTS, `Referrer-Policy: no-referrer`, frame denial, a restrictive CSP, and a closed `Permissions-Policy`; Pages ships its own CSP through `_headers`. A daily cron at 03:17 UTC purges uploaded media older than 90 days in batches of 50, plus expired login and reset rows, old rate-limit windows, and audit rows older than 180 days. It never deletes text, accounts, channels, keys, avatars, or unexpired media. `/settings` can export this device's local data as unencrypted JSON or log out and clear the device without deleting the server account. Admin settings/invite/member UI, the audit UI, avatar upload, self-password-change UI, and the setup/deploy scripts remain later work.
+
+M8 remains the PWA and push path: the installable app shell, the dismissible install prompt, the `/settings` Notifications section, and VAPID Web Push with an empty payload. Push requests carry no content; the service worker shows one generic notification, and the message is read only after the app opens and decrypts it. There is no AES-GCM and no notification preview.
 
 M7 remains the GIF path: search and trending go from the browser to `api.klipy.com` with the public client key from `/api/config`; the chosen GIF is carried in the normally encrypted message envelope as `kind: "gif"` metadata. Recipients load the GIF directly from KLIPY's static hosts. There is no server proxy, cache, download, re-upload, encryption, or R2 row for GIF media.
 
 M6 remains the encrypted attachment path: client-side downscaling and thumbnails, per-file XChaCha20-Poly1305 encryption, `POST /api/media` and `GET /api/media/:id` on R2, inline image/video rendering, over-cap handling, and the expired-media placeholder.
 
-Later milestones add hardening and retention (M9) and the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, encrypted text and media messages you can send and receive, an optional client-direct GIF picker, an installable PWA with generic Web Push, and no server-side plaintext or media access. GIFs are the one exception to end-to-end attachment privacy: KLIPY sees member IPs and GIF requests, and GIF media is not stored by Bothy.
+Later milestones add the optional setup/deploy scripts (M10). Until then, the honest state is: a tested JSON API, real encrypted onboarding and key delivery, channels you can create and read, encrypted text and media messages you can send and receive, an optional client-direct GIF picker, an installable PWA with generic Web Push, hardened response headers, batched retention, and a local export and clear-device path. GIFs are the one exception to end-to-end attachment privacy: KLIPY sees member IPs and GIF requests, and GIF media is not stored by Bothy.

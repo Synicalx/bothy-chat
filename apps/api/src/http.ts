@@ -1,4 +1,23 @@
 import type { ApiErrorCode, ApiErrorResponse } from '@bothy/shared';
+import { HSTS_MAX_AGE_SECONDS } from '@bothy/shared/config';
+
+const HSTS_HEADER = `max-age=${HSTS_MAX_AGE_SECONDS}; includeSubDomains`;
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=()';
+const API_CONTENT_SECURITY_POLICY =
+  "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+
+/**
+ * Baseline headers shared by JSON and binary responses. Routes that need a
+ * different cache policy (media) reuse these instead of redeclaring them.
+ */
+const BASE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy': API_CONTENT_SECURITY_POLICY,
+  'Permissions-Policy': PERMISSIONS_POLICY,
+  'Strict-Transport-Security': HSTS_HEADER,
+};
 
 /**
  * Every JSON response, including errors, carries the API cache, sniffing, and
@@ -6,20 +25,28 @@ import type { ApiErrorCode, ApiErrorResponse } from '@bothy/shared';
  */
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  ...BASE_SECURITY_HEADERS,
 };
 
 export const SESSION_COOKIE = 'sid';
 
-function applySecurityHeaders(headers: Headers): Headers {
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+function setHeaders(
+  headers: Headers,
+  source: Readonly<Record<string, string>>,
+): Headers {
+  for (const [name, value] of Object.entries(source)) {
     headers.set(name, value);
   }
   return headers;
+}
+
+function applySecurityHeaders(headers: Headers): Headers {
+  return setHeaders(headers, SECURITY_HEADERS);
+}
+
+/** Add the shared baseline to a non-JSON response without changing its cache policy. */
+export function applyBaseSecurityHeaders(headers: Headers): Headers {
+  return setHeaders(headers, BASE_SECURITY_HEADERS);
 }
 
 function baseHeaders(): Headers {

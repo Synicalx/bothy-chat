@@ -79,6 +79,13 @@ export const AUDIT_ENTRIES_DEFAULT = 100;
 export const AUDIT_ENTRIES_MAX = 200;
 
 /* -------------------------------------------------------------------------- */
+/* Security headers                                                           */
+/* -------------------------------------------------------------------------- */
+
+/** One year. Applies to the API Worker and the Pages static app shell. */
+export const HSTS_MAX_AGE_SECONDS = 31_536_000;
+
+/* -------------------------------------------------------------------------- */
 /* Content and request limits                                                 */
 /* -------------------------------------------------------------------------- */
 
@@ -144,6 +151,9 @@ export type KeySuite = typeof KEY_SUITE;
 /* -------------------------------------------------------------------------- */
 /* Rate limits                                                                */
 /* -------------------------------------------------------------------------- */
+
+/** Rate-limit buckets older than this are removed by the retention cron. */
+export const RATE_LIMIT_RETENTION_DAYS = 1;
 
 export type RateLimitBackend = 'd1' | 'local';
 
