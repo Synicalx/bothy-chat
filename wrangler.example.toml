@@ -11,8 +11,7 @@ name = "bothy-api"
 # Optional when the login can access multiple Cloudflare accounts.
 # account_id = "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID"
 main = "apps/api/src/index.ts"
-# Newest date supported by the Node 20-compatible Wrangler 4.86 line.
-compatibility_date = "2026-05-03"
+compatibility_date = "2026-12-11"
 compatibility_flags = ["nodejs_compat"]
 
 # Production uses the Pages custom domain and routes `/api/*` to this Worker.

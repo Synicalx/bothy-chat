@@ -8,7 +8,7 @@ All steps below are manual. The `pnpm setup` and `pnpm deploy` helper scripts de
 
 ## What you need
 
-- Node.js 20.3 or later.
+- Node.js 26.15.0 or later.
 - pnpm, via Corepack (`corepack enable`) or a normal pnpm install.
 - A Cloudflare account. The free tier is enough.
 - A Cloudflare zone and a hostname for the instance. Examples use `chat.example.com`; replace it everywhere with your own.

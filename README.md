@@ -19,7 +19,7 @@ What does **not** exist yet: account setup, passwords, TOTP, sessions, invites, 
 
 ## Requirements
 
-- **Node.js 20.3 or later**
+- **Node.js 26.15.0 or later**
 - **pnpm**, via Corepack (`corepack enable`) or a normal pnpm install. The exact version is pinned by the root `packageManager` field.
 - A Cloudflare account for deployment. The free tier is sufficient.
 
