@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check repository for secrets
+        run: pnpm check:repo
+
       - name: Typecheck
         run: pnpm typecheck
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
-  INSTALL_BANNER_TEXT,
   INSTALL_IOS_INSTRUCTIONS,
+  installBannerText,
   markInstallDismissed,
   readInstallDismissed,
   shouldShowInstallBanner,
@@ -18,12 +18,16 @@ function browserStorage(): Storage | null {
   }
 }
 
+interface InstallPromptProps {
+  readonly serverName: string;
+}
+
 /**
  * A dismissible install banner. Chromium supplies `beforeinstallprompt`; iOS
  * gets the manual Share sheet instructions. The dismissal is remembered, and
  * nothing renders when the app is already installed or cannot be installed.
  */
-export function InstallPrompt() {
+export function InstallPrompt({ serverName }: InstallPromptProps) {
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(
     null,
   );
@@ -87,11 +91,11 @@ export function InstallPrompt() {
   }
 
   return (
-    <aside className="install-banner" aria-label="Install Bothy">
+    <aside className="install-banner" aria-label={`Install ${serverName}`}>
       <div className="install-banner-text">
-        <p className="install-banner-title">Install Bothy</p>
+        <p className="install-banner-title">Install {serverName}</p>
         <p className="install-banner-note">
-          {ios ? INSTALL_IOS_INSTRUCTIONS : INSTALL_BANNER_TEXT}
+          {ios ? INSTALL_IOS_INSTRUCTIONS : installBannerText(serverName)}
         </p>
       </div>
       <div className="install-banner-actions">

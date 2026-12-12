@@ -24,13 +24,13 @@ const PUSH_ERROR_TEXT: Readonly<Record<PushClientErrorCode, string>> = {
   permission_denied:
     'Notifications are blocked. Allow them in your browser settings, then try again.',
   subscribe_failed: 'Could not enable notifications on this device. Try again.',
-  server_failed: 'Bothy could not save this device. Try again.',
+  server_failed: 'The server could not save this device. Try again.',
 };
 
 const UNSUPPORTED_TEXT = 'This browser does not support notifications.';
 
 const IOS_INSTALL_TEXT =
-  'On iPhone and iPad, install Bothy first: tap Share, then Add to Home Screen. Then enable notifications here.';
+  'On iPhone and iPad, install this app first: tap Share, then Add to Home Screen. Then enable notifications here.';
 
 const PUSH_PRIVACY_NOTE =
   'Notifications never include message text. The server sends an empty signal and the app shows a generic alert.';

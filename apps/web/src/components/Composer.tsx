@@ -399,7 +399,7 @@ export function Composer({
         >
           Attach
         </button>
-        {gifEnabled && onSendGif !== undefined && (
+        {gifEnabled && gifApiKey.trim().length > 0 && onSendGif !== undefined && (
           <button
             type="button"
             className="composer-gif"
@@ -443,14 +443,17 @@ export function Composer({
         <p className="composer-note composer-too-long">Message is too long.</p>
       )}
 
-      {gifPickerOpen && gifEnabled && onSendGif !== undefined && (
-        <GifPicker
-          apiKey={gifApiKey}
-          search={searchGifs}
-          onSelect={onSendGif}
-          onClose={() => setGifPickerOpen(false)}
-        />
-      )}
+      {gifPickerOpen &&
+        gifEnabled &&
+        gifApiKey.trim().length > 0 &&
+        onSendGif !== undefined && (
+          <GifPicker
+            apiKey={gifApiKey}
+            search={searchGifs}
+            onSelect={onSendGif}
+            onClose={() => setGifPickerOpen(false)}
+          />
+        )}
     </div>
   );
 }

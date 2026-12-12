@@ -2,13 +2,23 @@
 
 Bothy is a private chat server for a small group. Many accounts, many channels, one server. Text and uploaded media are end-to-end encrypted; GIFs are hotlinked from KLIPY as a deliberate exception. It runs as a PWA on Cloudflare's free tier. It is closer to a small private Discord than a two-person IRC: a channel list, a member list, and invites by code. No presence, no calls, no open signup.
 
-Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, set a few environment values, and run their own independent server. The application code is the same for everyone; only configuration differs. See [DEPLOY.md](DEPLOY.md).
+Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, fill in one `.env`, and run their own independent server. The application code is the same for everyone; only configuration differs. A fresh clone provisions and deploys with `pnpm run setup` and `pnpm run deploy`, and every automated step has a manual fallback in [DEPLOY.md](DEPLOY.md).
 
-## Status: M9 Hardening, Retention, Moderation, and Exports
+## Status: M10 Self-Hosting, Packaging, and Final Deploy Docs
 
-M7 GIFs are complete and pushed (`aec6635`), with CI green. M8 PWA and Web Push is complete and pushed (`025078e`), with CI green; manual install and notification checks on real iOS and Android devices still need a deployed instance with VAPID keys. The current milestone is **M9 Hardening, Retention, Moderation, and Exports**.
+M7 GIFs are complete and pushed (`aec6635`), with CI green. M8 PWA and Web Push is complete and pushed (`025078e`), with CI green; manual install and notification checks on real iOS and Android devices still need a deployed instance with VAPID keys. M9 hardening, retention, and local data controls is complete and pushed (`c470154`); automated tests pass, and CI confirmation plus the deployed acceptance walk (header scan, cron trigger, real-device export/clear) are still pending. The current milestone is **M10 Self-Hosting, Packaging, and Final Deploy Docs**, implemented and covered by automated tests.
 
-M9 is implemented and covered by automated tests. The deployed acceptance walk — header scan, cron trigger, and real-device export/clear checks — is still pending. Treat the deployed checks as outstanding, not the code.
+M10 adds the self-hosting path and the final deployment docs. The scripts, CI scan, branding/capability audit, and documentation are in place; the clean-instance acceptance walk and final verification are still pending. Do not treat M10 as complete until those checks are recorded.
+
+What M10 adds:
+
+- `scripts/setup.ts`, run as `pnpm run setup`, is the provisioning and configuration path. It loads `.env`, requires `SETUP_TOKEN`, `TOTP_ENC_KEY`, and `ALLOWED_ORIGIN`, and reads optional `INSTANCE_SLUG` (default `bothy`), `SERVER_NAME` (default `Chat`), `ALLOW_SELF_PASSWORD_CHANGE` (default `false`), `KLIPY_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`.
+- `pnpm run setup` checks Wrangler login, then idempotently creates or reuses the D1 database `<slug>`, the R2 buckets `<slug>-media` and `<slug>-media-preview`, and the Pages project `<slug>`. It writes the git-ignored `wrangler.toml` from `wrangler.example.toml` with the real IDs, buckets, vars, and active retention cron, and no secrets. It applies remote migrations and uploads `SETUP_TOKEN`, `TOTP_ENC_KEY`, optional `KLIPY_API_KEY`, and optional `VAPID_PRIVATE_KEY` through `wrangler secret put` stdin. Secrets never appear in arguments, logs, or generated files. It prints the app origin and `<origin>/setup`.
+- `pnpm run setup --dry-run` validates `.env` and Wrangler login and prints the intended actions without creating, changing, migrating, or uploading anything. `pnpm run setup --force` overwrites an existing `wrangler.toml`; without it, setup refuses to overwrite an existing generated file and exits.
+- `scripts/deploy.ts`, run as `pnpm run deploy`, builds the web app, deploys the API Worker, deploys the Pages project, and prints the app and setup URLs. It does not upload secrets or apply migrations.
+- `pnpm check:repo` scans tracked files for committed instance files (`.env`, `.dev.vars`, `wrangler.toml`), obvious private-key material, secret assignments outside tests and placeholders, Cloudflare account and D1 IDs, and optional operator-specific forbidden terms from `REPO_FORBIDDEN_TERMS`. CI runs the same scan.
+- The M10 audit covers capability flags and branding end to end. `gifEnabled` false removes the GIF button, picker, and empty grid; `pushEnabled` false removes the Notifications section. Both are true only when their public keys are present. `SERVER_NAME` from `/api/config` brands the setup, join, login, reset, unlock, waiting, chat, sidebar, and settings screens and the push notification title. The PWA manifest may use the neutral `Bothy` fallback because the manifest is built before runtime config is available.
+- Attaching the custom domain to Pages and the `/api/*` Worker route is still a one-time Cloudflare dashboard step, documented in [DEPLOY.md](DEPLOY.md). The scripts provision and deploy resources, not DNS or route wiring.
 
 What M9 adds:
 
@@ -29,7 +39,7 @@ What M8 adds:
 - `/settings` with read-only Profile details (server, username, role), logout, and a Notifications section only when push is enabled.
 - `POST` and `DELETE /api/push/subscribe` for per-device Web Push subscriptions, with endpoint validation, a 10-per-account cap, and owner-only updates.
 - VAPID (ES256 P-256) push from the Worker after a genuinely new message, sent to active subscribers except the sender with `ctx.waitUntil`. The fan-out is capped at 40 subscriptions per message, and 404/410 responses delete the stale subscription.
-- **Push has no content.** Requests carry an empty body, so no sender, channel, message text, media, or search query is sent through push. The service worker shows one generic notification: the instance name plus "New message" when `/api/config` is reachable, otherwise "New message", with the body "Open Bothy to read it."
+- **Push has no content.** Requests carry an empty body, so no sender, channel, message text, media, or search query is sent through push. The service worker shows one generic notification: the instance name plus "New message" when `/api/config` is reachable, otherwise "New message", with the body "Open the app to read it."
 
 What exists from M0 to M7:
 
@@ -56,13 +66,14 @@ M7 scope (complete):
 
 **GIFs are a deliberate privacy exception.** Unlike uploaded images and video, GIFs are not end-to-end encrypted and are not stored by Bothy. KLIPY sees each member's IP address and their search and GIF requests, and every recipient's browser contacts KLIPY directly to render the GIF. The encrypted envelope still hides the surrounding message and the selected GIF metadata from the server. Members who need every attachment to be E2E encrypted should use the image and video uploader; GIFs are not available offline unless the browser has already cached them.
 
-What does **not** exist yet: the admin settings/invite/member UI, the audit UI, the avatar UI, self-password-change UI, and the setup/deploy helper scripts. The M9 `/settings` screen adds a local plaintext export and "Log out and clear this device" to the existing Profile and Notifications sections; it still has no admin controls. Do not assume any of the missing features work based on the design described below. They are later milestones.
+What does **not** exist yet: the admin settings/invite/member UI, the audit UI, the avatar UI, and the self-password-change UI. The M9 `/settings` screen adds a local plaintext export and "Log out and clear this device" to the existing Profile and Notifications sections; it still has no admin controls. M10 adds the setup/deploy/check scripts and the final deploy docs, not an admin UI. Do not assume any of the missing UI works based on the design described below. It is later work.
 
 ## Requirements
 
 - **Node.js 26.15.0 or later**
 - **pnpm**, via Corepack (`corepack enable`) or a normal pnpm install. The exact version is pinned by the root `packageManager` field.
 - A Cloudflare account for deployment. The free tier is sufficient, including the R2 bucket used for encrypted media from M6.
+- A Cloudflare zone and hostname for the deployment. Pages and the Worker must share one origin, for example `chat.example.com`.
 
 No global Wrangler install is needed; it is run through pnpm.
 
@@ -99,6 +110,8 @@ Key architectural rules:
 - **Hardening is explicit.** Every JSON response is `no-store` and `nosniff`; every response carries HSTS, `Referrer-Policy: no-referrer`, frame denial, a restrictive CSP, and a closed `Permissions-Policy`. Pages ships its own CSP through `_headers`.
 - **Retention is bounded and batched.** The daily cron purges media older than 90 days and expired auth, rate-limit, and audit rows. It never deletes accounts, channels, keys, unexpired media, avatars, or text messages.
 - **Free-tier sized.** The design targets roughly 15 to 25 daily active people on Cloudflare's free plan. Push fan-out is capped at 40 subscriptions per message to leave headroom under the subrequest limit, and retention runs in batches of 50 to stay inside the CPU budget.
+- **Self-hosting is scripted and idempotent.** `pnpm run setup` provisions or reuses D1, two R2 buckets, and the Pages project; writes `wrangler.toml`; migrates; and uploads secrets through stdin. `pnpm run deploy` builds and deploys the Worker and Pages app. Both are optional: every step has a manual fallback in [DEPLOY.md](DEPLOY.md). Neither script edits source, and neither prints secret values.
+- **Capabilities and branding come from config.** `/api/config` is the only source for `serverName`, `gifEnabled`, and `pushEnabled`. Missing optional keys hide the feature completely. Renaming a server is an env change and a redeploy, not a code change. The build-time PWA manifest keeps a neutral `Bothy` fallback.
 
 ### Repository layout
 
@@ -112,16 +125,18 @@ Key architectural rules:
 ├── packages/
 │   └── shared/              # shared types, envelope, config constants, client crypto
 ├── scripts/
+│   ├── setup.ts             # provision resources, generate wrangler.toml, migrate, upload secrets
+│   ├── deploy.ts            # build and deploy the API Worker and Pages app
 │   └── seed.ts              # destructive development seed
-├── .github/workflows/ci.yml # typecheck, test, build on push and PR
+├── .github/workflows/ci.yml # typecheck, test, build, and repo scan on push and PR
 ├── .env.example             # every config value, commented
-├── wrangler.example.toml    # binding placeholders; copied to ignored wrangler.toml
+├── wrangler.example.toml    # binding placeholders; `pnpm run setup` generates wrangler.toml from it
 ├── README.md
 ├── DEPLOY.md
 └── AGENTS.md
 ```
 
-`wrangler.toml`, `.env`, and `.dev.vars` are git-ignored. A fresh clone intentionally has none of them.
+`wrangler.toml`, `.env`, and `.dev.vars` are git-ignored. A fresh clone intentionally has none of them. `pnpm run setup` creates the ignored `wrangler.toml`; `pnpm run deploy` never creates or uploads secrets.
 
 ## Configuration
 
@@ -130,7 +145,7 @@ All per-deployment values are environment variables. The required ones are:
 | Name | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `SERVER_NAME` | No | `Chat` | Branding shown in the UI and returned by `/api/config` |
-| `INSTANCE_SLUG` | No | `bothy` | D1 database name and prefix for Cloudflare resource names; not user-visible |
+| `INSTANCE_SLUG` | No | `bothy` | D1 database name and prefix for Cloudflare resource names; not user-visible. Keep it in `.env` because `pnpm run deploy` requires it |
 | `SETUP_TOKEN` | Yes | none | Gates first-run admin creation until the first account exists |
 | `TOTP_ENC_KEY` | Yes | none | Encrypts stored TOTP secrets at rest; set once |
 | `ALLOWED_ORIGIN` | Yes | none | Exact app origin, for example `https://chat.example.com` |
@@ -144,21 +159,28 @@ Optional values enable optional capabilities:
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Enable M8 Web Push. Both are required. Generate a P-256 pair with `npx web-push generate-vapid-keys`. The public key is returned through `/api/config` as `vapidPublicKey`; the private key is a server secret. |
 | `VAPID_SUBJECT` | Contact for push services, as a `mailto:` or `https:` URL. Defaults to `mailto:admin@<ALLOWED_ORIGIN host>`. Not returned to clients. |
 
-When an optional value is absent, the capability stays hidden; it is never a broken button. `/api/config` returns `gifEnabled: false` and omits the provider key when `KLIPY_API_KEY` is unset, so the GIF button and picker do not render. Without both VAPID keys, `pushEnabled` is false, `vapidPublicKey` is omitted, and the Notifications section does not render.
+When an optional value is absent, the capability stays hidden; it is never a broken button. `/api/config` returns `gifEnabled: false` and omits the provider key when `KLIPY_API_KEY` is unset, so the GIF button, picker, and empty grid do not render. Without both VAPID keys, `pushEnabled` is false, `vapidPublicKey` is omitted, and the Notifications section does not render. The M10 audit covers this end to end: branding comes from `serverName` on the setup, join, login, reset, unlock, waiting, chat, sidebar, and settings screens and in the push notification title, and each capability hides itself when its keys are absent. The PWA manifest may use the neutral `Bothy` fallback because it is built before runtime config exists.
 
 Treat `KLIPY_API_KEY` as public configuration. It is visible in the browser and in `/api/config`; do not reuse a confidential key for it. Test keys are limited to 100 requests per hour. Production access is requested through the KLIPY Partner Panel.
 
-**Push sends no content.** The Worker sends an empty request through the push service, with no sender, channel, message text, media, or search query. The service worker shows one generic notification ("New message", with the instance name when `/api/config` is reachable) and the body "Open Bothy to read it." There is no payload encryption and no AES-GCM. iOS requires installing the PWA to the home screen before notifications work.
+**Push sends no content.** The Worker sends an empty request through the push service, with no sender, channel, message text, media, or search query. The service worker shows one generic notification ("New message", with the instance name when `/api/config` is reachable) and the body "Open the app to read it." There is no payload encryption and no AES-GCM. iOS requires installing the PWA to the home screen before notifications work.
 
 The API validates its environment at boot and refuses to serve with a clear error if a required value is missing. A half-configured Worker should not answer requests.
 
 ## Commands
 
-Run these from the repository root. Before `pnpm dev`, complete DEPLOY.md steps 2–3 so the ignored `.dev.vars` and `wrangler.toml` exist; a fresh clone intentionally has neither.
+Run these from the repository root. Before `pnpm dev`, complete the local configuration and Wrangler steps in DEPLOY.md so the ignored `.dev.vars` and `wrangler.toml` exist; a fresh clone intentionally has neither.
+
+Use `pnpm run setup` and `pnpm run deploy` for the scripts. Bare `pnpm setup` and `pnpm deploy` are pnpm's own built-in commands, not this project's scripts.
 
 | Command | What it does |
 | --- | --- |
 | `pnpm install` | Install all workspace dependencies |
+| `pnpm run setup` | Provision or reuse Cloudflare resources, generate `wrangler.toml`, apply remote migrations, and upload secrets from `.env` |
+| `pnpm run setup --dry-run` | Validate `.env` and Wrangler login, print intended actions, and make no changes. It works even when `wrangler.toml` already exists; no `--force` is needed because nothing is written |
+| `pnpm run setup --force` | Regenerate an existing `wrangler.toml` from `.env` and `wrangler.example.toml` |
+| `pnpm run deploy` | Build the web app, deploy the API Worker, deploy the Pages app, and print the app and setup URLs |
+| `pnpm check:repo` | Scan tracked files for committed instance files, secret-like values, and hardcoded Cloudflare IDs |
 | `pnpm dev` | Run the web dev server and the API Worker locally |
 | `pnpm build` | Build all workspace packages |
 | `pnpm typecheck` | Type-check the workspace with strict TypeScript |
@@ -172,7 +194,9 @@ Run these from the repository root. Before `pnpm dev`, complete DEPLOY.md steps 
 
 ## Local database and seed
 
-The current milestone uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. Media uploads and downloads also need an active `[[r2_buckets]]` block with `binding = "MEDIA"` and a bucket name. GIFs do not use R2: they are hotlinked from KLIPY and never stored by Bothy. For a new database and bucket:
+The app uses D1 for auth, key delivery, channels, messages, and the schema. The root `wrangler.toml` must contain an active `[[d1_databases]]` block with `binding = "DB"`, a `database_name`, and the `database_id` from your Cloudflare account. Media uploads and downloads also need an active `[[r2_buckets]]` block with `binding = "MEDIA"` and both a bucket and preview bucket name. GIFs do not use R2: they are hotlinked from KLIPY and never stored by Bothy.
+
+On a deployment, `pnpm run setup` creates the database, both buckets, the Pages project, and the generated `wrangler.toml`, then applies migrations and uploads secrets. The manual equivalent, for a new database and buckets, is:
 
 ```bash
 pnpm wrangler d1 create bothy
@@ -180,7 +204,7 @@ pnpm wrangler r2 bucket create bothy-media
 pnpm wrangler r2 bucket create bothy-media-preview
 ```
 
-Copy the returned ID into the ignored `wrangler.toml`. The default database name is `bothy`. If your `INSTANCE_SLUG` is different, use that name when creating the database and replace `bothy` in the root `db:migrate:*` scripts; the seed script reads `INSTANCE_SLUG` from the environment.
+Copy the returned ID into the ignored `wrangler.toml`. The default database and resource prefix are `bothy`. If your `INSTANCE_SLUG` is different, use that name when creating the database, buckets, and Pages project, and regenerate or edit `wrangler.toml` to match. The seed script reads `INSTANCE_SLUG` from the environment; the root `db:migrate:*` scripts use `bothy`, so for a different slug run `pnpm wrangler d1 migrations apply <slug> --remote --config wrangler.toml`.
 
 Apply the schema locally, then seed:
 
@@ -210,9 +234,37 @@ Remote seeding refuses to run without `--yes`. Never run it against an instance 
 
 ## Deploying
 
-See [DEPLOY.md](DEPLOY.md) for the fresh-clone path: local configuration, Wrangler secrets, D1 and R2 creation, migrations, the development seed, build and test, API Worker deployment, static Pages deployment, same-origin routing, the Pages `_headers` file, the daily retention cron, and verification of `/api/health` and `/api/config`. An optional KLIPY client key enables the GIF picker; without it, the picker is hidden. Optional VAPID keys enable Web Push; without them, the Notifications section is hidden. Push never carries message content. The daily cron purges media older than 90 days and old auth, rate-limit, and audit rows; it never deletes text, accounts, channels, keys, avatars, or unexpired media. `/settings` can export this device's local data as an unencrypted JSON file or log out and clear the device.
+For a fresh clone, the M10 fast path is:
 
-Deployment is still a manual process. Do not expect `pnpm setup` or `pnpm deploy` scripts, which arrive in a later milestone.
+1. Create `.env` from `.env.example` and fill in the required values. `SETUP_TOKEN`, `TOTP_ENC_KEY`, and `ALLOWED_ORIGIN` are required. Keep `INSTANCE_SLUG` in `.env` because `pnpm run deploy` requires it; setup defaults it to `bothy` if absent. Optional values enable GIFs, push, and self-service password change.
+2. Run `pnpm run setup --dry-run` to validate `.env` and your Wrangler login without changing anything.
+3. Run `pnpm run setup`. It creates or reuses the D1 database, both R2 buckets, and the Pages project; writes the ignored `wrangler.toml`; applies remote migrations; and uploads the required and optional secrets through `wrangler secret put` stdin. It prints the app origin and `<origin>/setup`.
+4. Run `pnpm run deploy`. It requires `INSTANCE_SLUG` and `ALLOWED_ORIGIN` in `.env`, builds the web app, deploys the API Worker, deploys Pages, and prints the app and setup URLs. It does not upload secrets or apply migrations.
+5. Attach the custom domain to the Pages project and the `/api/*` route to the Worker. This remains a one-time Cloudflare dashboard step; the scripts do not manage DNS or routes.
+6. Open `<origin>/setup`, enter `SETUP_TOKEN`, and create the admin. Then create a channel and an invite.
+
+Resource provisioning and migrations are idempotent, but a re-run must pass `--force` because the generated config already exists. `--force` regenerates `wrangler.toml` from `.env` and reuses existing D1, R2, and Pages resources without deleting data. Secrets are read from `.env` and passed to Wrangler on stdin; they never appear in command arguments, logs, the generated config, or the printed URLs. Both VAPID keys are required for push; `KLIPY_API_KEY` is a public client key, not a confidential secret. Missing optional values hide the capability cleanly.
+
+`pnpm run deploy` never uploads secrets and never runs migrations. A deploy that follows an env change does not update the deployed secrets; rerun the secret step, `pnpm run setup`, or the manual `wrangler secret put` commands.
+
+Every automated step has a manual fallback in [DEPLOY.md](DEPLOY.md), and no deployment requires editing source files. That manual path is the guarantee if a script is unavailable, a resource name already exists in another account, or the operator wants to inspect each command.
+
+CI runs typecheck, tests, build, and `pnpm check:repo`. The repository scan fails on tracked `.env`, `.dev.vars`, `wrangler.toml`, or key files; obvious private-key markers; secret assignments outside tests and placeholders; and Cloudflare account or D1 IDs. An optional operator-specific list in `REPO_FORBIDDEN_TERMS` catches personal names or domains. Never bypass or weaken the scan to make a deploy work.
+
+To upgrade an existing instance:
+
+```bash
+git pull
+pnpm install
+pnpm check:repo
+pnpm typecheck && pnpm test && pnpm build
+pnpm db:migrate:remote
+pnpm run deploy
+```
+
+Migrations are forward-only. Back up D1 before an upgrade that touches data. For backups, use `pnpm wrangler d1 export bothy --remote --output backup.sql`; R2 holds encrypted media blobs only. A `/settings` export is a plaintext convenience copy of one device, not a server backup. Restore into fresh resources, regenerate or edit the bindings, apply migrations, set secrets, and deploy; the retention cron resumes and does not resurrect purged media.
+
+The daily retention cron (`17 3 * * *`) is active in the generated config. It purges media older than 90 days in batches of 50, plus expired auth rows, old rate-limit windows, and audit rows older than 180 days. It never deletes text, accounts, channels, keys, avatars, or unexpired media. Optional Cloudflare WAF, rate-limit, and geo rules are documented as operator outer layers; they are not built into the Worker. Push never carries message content, and GIFs remain the deliberate KLIPY privacy exception.
 
 ## Working on the code
 

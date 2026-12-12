@@ -91,6 +91,10 @@ function stubIos(): void {
   );
 }
 
+function renderPrompt(serverName = 'Example Chat') {
+  return render(<InstallPrompt serverName={serverName} />);
+}
+
 beforeEach(() => {
   Object.defineProperty(window, 'localStorage', {
     configurable: true,
@@ -157,9 +161,26 @@ describe('InstallPrompt', () => {
   it('renders nothing on a desktop browser without an install prompt', () => {
     stubDesktop();
 
-    const { container } = render(<InstallPrompt />);
+    const { container } = renderPrompt();
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('uses the configured server name in the banner copy', async () => {
+    stubDesktop();
+
+    renderPrompt();
+    dispatchInstallPrompt();
+
+    expect(
+      await screen.findByRole('complementary', { name: 'Install Example Chat' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Add Example Chat to your home screen for quicker access.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Bothy/)).not.toBeInTheDocument();
   });
 
   it('shows Chromium instructions and installs from the captured event', async () => {
@@ -167,17 +188,17 @@ describe('InstallPrompt', () => {
     const user = userEvent.setup();
     const prompt = vi.fn(async () => undefined);
 
-    render(<InstallPrompt />);
+    renderPrompt();
     const event = dispatchInstallPrompt(prompt);
 
     expect(event.defaultPrevented).toBe(true);
-    expect(await screen.findByText('Install Bothy')).toBeInTheDocument();
+    expect(await screen.findByText('Install Example Chat')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Install' }));
 
     await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
     await waitFor(() =>
-      expect(screen.queryByText('Install Bothy')).not.toBeInTheDocument(),
+      expect(screen.queryByText('Install Example Chat')).not.toBeInTheDocument(),
     );
     expect(window.localStorage.getItem(INSTALL_DISMISSED_KEY)).toBe('1');
   });
@@ -186,27 +207,27 @@ describe('InstallPrompt', () => {
     stubDesktop();
     const user = userEvent.setup();
 
-    const first = render(<InstallPrompt />);
+    const first = renderPrompt();
     dispatchInstallPrompt();
-    expect(await screen.findByText('Install Bothy')).toBeInTheDocument();
+    expect(await screen.findByText('Install Example Chat')).toBeInTheDocument();
 
     await user.click(
       screen.getByRole('button', { name: 'Dismiss install prompt' }),
     );
 
-    expect(screen.queryByText('Install Bothy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Install Example Chat')).not.toBeInTheDocument();
     expect(window.localStorage.getItem(INSTALL_DISMISSED_KEY)).toBe('1');
 
     first.unmount();
-    render(<InstallPrompt />);
+    renderPrompt();
     dispatchInstallPrompt();
-    expect(screen.queryByText('Install Bothy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Install Example Chat')).not.toBeInTheDocument();
   });
 
   it('shows the Share sheet instructions on iOS without an Install button', () => {
     stubIos();
 
-    render(<InstallPrompt />);
+    renderPrompt();
 
     expect(screen.getByText(INSTALL_IOS_INSTRUCTIONS)).toBeInTheDocument();
     expect(
@@ -224,7 +245,7 @@ describe('InstallPrompt', () => {
       vi.fn(() => ({ matches: true })),
     );
 
-    const { container } = render(<InstallPrompt />);
+    const { container } = renderPrompt();
 
     expect(container).toBeEmptyDOMElement();
   });

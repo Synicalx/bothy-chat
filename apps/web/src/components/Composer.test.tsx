@@ -399,6 +399,16 @@ describe('Composer', () => {
       screen.getByRole('button', { name: 'Open GIF picker' }),
     ).toBeInTheDocument();
 
+    rerender(<Composer {...props} gifEnabled gifApiKey="" />);
+    expect(
+      screen.queryByRole('button', { name: 'Open GIF picker' }),
+    ).not.toBeInTheDocument();
+
+    rerender(<Composer {...props} gifEnabled gifApiKey="   " />);
+    expect(
+      screen.queryByRole('button', { name: 'Open GIF picker' }),
+    ).not.toBeInTheDocument();
+
     rerender(
       <Composer
         canSend

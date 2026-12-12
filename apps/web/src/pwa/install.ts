@@ -10,8 +10,9 @@ export const INSTALL_DISMISSED_KEY = 'bothy:install-prompt-dismissed';
 export const INSTALL_IOS_INSTRUCTIONS =
   'Tap the Share button, then choose Add to Home Screen.';
 
-export const INSTALL_BANNER_TEXT =
-  'Add Bothy to your home screen for quicker access.';
+export function installBannerText(serverName: string): string {
+  return `Add ${serverName} to your home screen for quicker access.`;
+}
 
 export interface BeforeInstallPromptEvent extends Event {
   readonly platforms: readonly string[];

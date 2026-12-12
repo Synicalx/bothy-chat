@@ -760,7 +760,7 @@ export function ChannelShell({
 
   return (
     <>
-      <InstallPrompt />
+      <InstallPrompt serverName={config.serverName} />
       <div className={`chat-layout${drawerOpen ? ' chat-layout-drawer-open' : ''}`}>
         <aside className="chat-sidebar" aria-label="Server">
           {sidebar()}

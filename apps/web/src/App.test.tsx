@@ -90,6 +90,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+  document.title = 'Chat';
 });
 
 describe('App routing guards', () => {
@@ -113,6 +114,17 @@ describe('App routing guards', () => {
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe('/setup');
     expect(screen.getByText('Example Chat')).toBeInTheDocument();
+  });
+
+  it('uses the configured server name as the document title', async () => {
+    mockServer({ setupRequired: false });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in' }),
+    ).toBeInTheDocument();
+    expect(document.title).toBe('Example Chat');
   });
 
   it('sends an existing instance with no session to login', async () => {

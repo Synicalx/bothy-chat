@@ -15,13 +15,13 @@ import {
 
 import { PUSH_CONFIG_LOOKUP_TIMEOUT_MS } from '@bothy/shared/config';
 
+import { NOTIFICATION_BODY, notificationTitle } from './pwa/notifications';
+
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<PrecacheEntry | string>;
 };
 
 const NOTIFICATION_TAG = 'bothy-message';
-const NOTIFICATION_BODY = 'Open Bothy to read it.';
-const FALLBACK_TITLE = 'New message';
 const ICON_PATH = '/icons/icon-192.png';
 const BADGE_PATH = '/icons/icon-192.png';
 
@@ -88,10 +88,8 @@ async function fetchServerName(): Promise<string | null> {
 /** A push message has no payload; show one notification and nothing else. */
 async function showMessageNotification(): Promise<void> {
   const serverName = await fetchServerName();
-  const title =
-    serverName === null ? FALLBACK_TITLE : `${serverName} · ${FALLBACK_TITLE}`;
 
-  await self.registration.showNotification(title, {
+  await self.registration.showNotification(notificationTitle(serverName), {
     body: NOTIFICATION_BODY,
     tag: NOTIFICATION_TAG,
     icon: ICON_PATH,

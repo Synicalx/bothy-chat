@@ -123,6 +123,12 @@ export function AppProvider({ children }: { readonly children: ReactNode }) {
   const keyService = useMemo(() => new KeyService(endpointsApi, idbKeyStore), []);
 
   useEffect(() => {
+    if (config !== null) {
+      document.title = config.serverName;
+    }
+  }, [config]);
+
+  useEffect(() => {
     const controller = new AbortController();
     let active = true;
 

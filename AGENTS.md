@@ -6,9 +6,9 @@ Rules for coding agents working in this repository. Read this before changing co
 
 Bothy is a private chat server for a small group. Text and uploaded media are end-to-end encrypted; GIFs are hotlinked from KLIPY as a deliberate privacy exception. Many accounts, many channels, one server. It runs as a PWA with a static frontend on Cloudflare Pages and a JSON API on Cloudflare Workers. Every deployment is independent; the same code is configured per instance through environment variables. There is no open signup, no hosted service, and no server-side access to message plaintext.
 
-## Current status: M9 Hardening, Retention, Moderation, and Exports
+## Current status: M10 Self-Hosting, Packaging, and Final Deploy Docs
 
-The repository is at M9. M7 GIFs and M8 PWA/Web Push are complete and pushed; M8 is at `025078e` with CI green, and manual install and notification checks on a deployed device are still pending. It is a working text, inline-media, and GIF chat server: real accounts, encrypted text and media messages, channels, and history. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, CI, the shared client crypto module (X-Wing, hybrid bundles, Argon2id/HKDF, `0x01`/`0x02` framing, envelope types), server key delivery and rotation, the browser setup/join/login/unlock/waiting/reset onboarding, channel CRUD with archive/order, the `/api/sync` cursor, the local channel/message cache, the sidebar and mobile drawer, unread badges, a decrypted timeline with sender grouping, the `POST /api/messages` send path, the plaintext outbox with retry/backoff and rotation re-encryption, pending and failed states, and the composer. M6 adds client-side image downscaling and thumbnails, per-file media encryption, `POST /api/media` and `GET /api/media/:id` backed by R2, inline image and video rendering, over-cap handling, and the expired-media placeholder.
+The repository is at M10. M7 GIFs and M8 PWA/Web Push are complete and pushed; M8 is at `025078e` with CI green, and manual install and notification checks on a deployed device are still pending. M9 hardening, retention, and local data controls is complete and pushed at `c470154`; automated tests pass, and CI confirmation plus the deployed acceptance walk are still pending. M10 is implemented and covered by automated tests. It is a working text, inline-media, and GIF chat server: real accounts, encrypted text and media messages, channels, and history. It contains the workspace skeleton, the full D1 schema and typed queries, migrations and seed tooling, server auth (setup-token bootstrap, invite registration, salt, password/TOTP login, sessions, logout, step-up), admin invite/member/reset/audit routes, rate limits, API hardening, the health/config routes, CI, the shared client crypto module (X-Wing, hybrid bundles, Argon2id/HKDF, `0x01`/`0x02` framing, envelope types), server key delivery and rotation, the browser setup/join/login/unlock/waiting/reset onboarding, channel CRUD with archive/order, the `/api/sync` cursor, the local channel/message cache, the sidebar and mobile drawer, unread badges, a decrypted timeline with sender grouping, the `POST /api/messages` send path, the plaintext outbox with retry/backoff and rotation re-encryption, pending and failed states, and the composer. M6 adds client-side image downscaling and thumbnails, per-file media encryption, `POST /api/media` and `GET /api/media/:id` backed by R2, inline image and video rendering, over-cap handling, and the expired-media placeholder.
 
 M7 adds the client-direct KLIPY GIF picker. The browser calls `api.klipy.com` directly for search and trending, and loads GIF media directly from KLIPY's static hosts. `/api/config` returns `gifEnabled`, `gifProvider: "klipy"`, and a public `gifClientKey` only when `KLIPY_API_KEY` is set. GIF messages still travel inside the normal encrypted envelope as `kind: "gif"`, so the server sees only ciphertext. There is no `/api/gifs/search` route, no server proxy or cache, and no R2 storage for GIFs. M7 is implemented and covered by tests; keep it that way when changing the picker.
 
@@ -16,11 +16,13 @@ M8 adds the installable PWA and Web Push. `vite-plugin-pwa` builds the manifest 
 
 M9 adds hardening, retention, and local data control. Every Worker response now carries HSTS, `Referrer-Policy: no-referrer`, frame denial, a restrictive CSP, a closed `Permissions-Policy`, and `nosniff`; JSON stays `no-store`, and media keeps its private immutable cache header. `apps/web/public/_headers` gives Pages the same baseline plus the app CSP. A daily cron (`17 3 * * *`) runs a batched retention sweep: media older than 90 days is deleted from R2 and marked deleted, avatars are never purged, text is never deleted, and expired auth rows, old rate-limit windows, and audit rows older than 180 days are removed. `/settings` gains a plaintext local export and "Log out and clear this device". M9 is implemented and covered by automated tests; the deployed acceptance walk (header scan, cron trigger, real-device export/clear) is still pending.
 
+M10 adds the self-hosting path and final deploy docs. `scripts/setup.ts` (`pnpm run setup`) loads `.env`, requires `SETUP_TOKEN`, `TOTP_ENC_KEY`, and `ALLOWED_ORIGIN`, and reads optional `INSTANCE_SLUG` (default `bothy`), `SERVER_NAME` (default `Chat`), `ALLOW_SELF_PASSWORD_CHANGE` (default `false`), `KLIPY_API_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`. It checks Wrangler login; idempotently creates or reuses D1 `<slug>`, R2 `<slug>-media` and `<slug>-media-preview`, and the Pages project `<slug>`; writes the ignored `wrangler.toml` from `wrangler.example.toml` with real IDs, buckets, vars, and the active cron but no secrets; applies remote migrations; and uploads the required and optional secrets through `wrangler secret put` stdin. It prints the app origin and `<origin>/setup`. `--dry-run` validates and prints intended actions without mutations; `--force` regenerates an existing `wrangler.toml` (without it, a real setup refuses to overwrite and exits). `scripts/deploy.ts` (`pnpm run deploy`) requires `INSTANCE_SLUG` and `ALLOWED_ORIGIN` in `.env`, builds the web app, deploys the API Worker and Pages app, and prints the app and setup URLs; it never uploads secrets or applies migrations. `pnpm check:repo` scans tracked files for committed instance files, private-key markers, secret assignments outside tests/placeholders, Cloudflare account and D1 IDs, and optional operator forbidden terms; CI runs it. The PWA manifest may keep the neutral `Bothy` fallback, but every runtime screen and the push title uses `SERVER_NAME` from `/api/config`. M10 is implemented and covered by automated tests; the clean-instance acceptance walk and final verification are still pending.
+
 **GIFs are a deliberate privacy exception.** KLIPY sees each member's IP address and their search and GIF requests, recipients contact KLIPY directly, and GIF media is neither end-to-end encrypted nor stored by Bothy. Uploaded images and video remain E2E encrypted. Say this plainly in docs and UI copy; do not imply GIFs get the M6 protection.
 
 **Push carries no message content.** Push requests have an empty body and no encrypted payload. The service worker shows one generic notification using `SERVER_NAME` when it can fetch `/api/config`, otherwise "New message", with a generic body. The server never sends a sender, channel, or message body through push. Do not add a payload, AES-GCM encryption, or notification previews.
 
-The admin settings/invite/member UI, the audit UI, the avatar UI, self-password-change UI, and the setup/deploy scripts are **not implemented**. The M9 `/settings` screen is limited to read-only Profile details, per-device notification opt-in, a local plaintext export, logout, and clear-device. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
+The admin settings/invite/member UI, the audit UI, the avatar UI, and the self-password-change UI are **not implemented**. The M9 `/settings` screen is limited to read-only Profile details, per-device notification opt-in, a local plaintext export, logout, and clear-device. M10 adds only the setup/deploy/check scripts and final docs; the scripts are CLI-only and add no UI. Do not claim missing features work, do not assume their endpoints exist, and do not build later-milestone features unless the task explicitly asks for that milestone.
 
 ## Milestone order
 
@@ -53,6 +55,8 @@ apps/web/                 Vite + React + TypeScript PWA; build output apps/web/d
 apps/api/                 Cloudflare Worker; entry apps/api/src/index.ts
 packages/shared/          Shared types, envelope, config constants, client crypto
 migrations/               Forward-only D1 migrations; 0001_init.sql is M1
+scripts/setup.ts          Idempotent provisioning and config generation (Node 26 TypeScript)
+scripts/deploy.ts         Build and deploy the API Worker and Pages app
 scripts/seed.ts           Destructive development seed (Node 26 TypeScript)
 wrangler.toml             Generated/local, git-ignored; root config points at apps/api/src/index.ts
 wrangler.example.toml     Committed binding placeholders
@@ -60,12 +64,17 @@ wrangler.example.toml     Committed binding placeholders
 
 `apps/web/` now has a real onboarding flow. There is no seeded preview surface: the M1 preview was removed when browser onboarding landed.
 
-Node.js 26.15.0 or later is required. `scripts/seed.ts` runs directly with `node scripts/seed.ts`; it has no build step and adds no dependencies.
+Node.js 26.15.0 or later is required. `scripts/setup.ts`, `scripts/deploy.ts`, and `scripts/seed.ts` run directly with `node`; they have no build step and add no dependencies.
 
 Run from the repository root:
 
 ```bash
 pnpm install
+pnpm run setup
+pnpm run setup --dry-run
+pnpm run setup --force
+pnpm run deploy
+pnpm check:repo
 pnpm dev
 pnpm build
 pnpm typecheck
@@ -87,7 +96,7 @@ Package names are `@bothy/web`, `@bothy/api`, and `@bothy/shared`. The Wrangler 
 - **All tunables in `packages/shared/config.ts`.** Poll intervals, page sizes, limits, TTLs, crypto suite identifiers, rate-limit policies, and every other build constant live there. Routes and components must not hardcode their own numbers.
 - Required values fail loudly at boot with a clear message. A half-configured Worker must not serve requests.
 - Never commit `.env`, `.dev.vars`, `wrangler.toml`, generated resource IDs, or secrets. `.gitignore` covers the local files.
-- The D1 database name comes from `INSTANCE_SLUG`, defaulting to `bothy`. The root `db:migrate:*` scripts use `bothy`; if the slug differs, update those scripts and the documented commands. The seed script reads `INSTANCE_SLUG` from the environment.
+- The D1 database name comes from `INSTANCE_SLUG`, defaulting to `bothy`. `pnpm run setup` uses the slug for D1, both R2 buckets, and Pages, and writes the real bindings into the ignored `wrangler.toml`. The root `db:migrate:*` scripts still name `bothy`; if the slug differs, use the documented explicit `pnpm wrangler d1 migrations apply <slug> --remote --config wrangler.toml` command instead of editing scripts. The seed script reads `INSTANCE_SLUG` from the environment.
 
 ## Development seed
 
@@ -151,6 +160,19 @@ Package names are `@bothy/web`, `@bothy/api`, and `@bothy/shared`. The Wrangler 
 - **Rate limits are tested, not load tested.** Verify 429 plus `Retry-After` per policy. Optional Cloudflare WAF, rate-limit, and geo rules are operator outer layers; document them, do not build them into the Worker.
 - **Logs stay redacted.** Log only request metadata. Never log bodies, tokens, codes, keys, push endpoints, media, or message content.
 
+## Self-hosting and packaging rules (M10)
+
+- **Scripts are CLI-only.** `pnpm run setup`, `pnpm run deploy`, and `pnpm check:repo` are developer/operator commands. Bare `pnpm setup` and `pnpm deploy` are pnpm built-ins, so documentation and tests must use `pnpm run`. Do not add a runtime endpoint, an in-app settings screen, or a hosted service for them. An instance is configured only through `.env` and environment variables; no deployment requires editing source files.
+- **Setup is idempotent and validates first.** `scripts/setup.ts` must load `.env`, require `SETUP_TOKEN`, `TOTP_ENC_KEY`, and `ALLOWED_ORIGIN`, and fail loudly before creating anything when a value is missing or malformed. It creates or reuses D1 `<slug>`, R2 `<slug>-media` and `<slug>-media-preview`, and the Pages project `<slug>`, using `INSTANCE_SLUG` (default `bothy`). Re-running must not duplicate or destroy resources. `--dry-run` validates env and Wrangler login and prints intended actions with no mutations, including when `wrangler.toml` already exists; it never needs `--force`. `--force` may overwrite only the generated `wrangler.toml`; it must not delete data. Without `--force`, an existing `wrangler.toml` is never overwritten by a real setup run: setup fails loudly and exits.
+- **Generated config has no secrets.** `wrangler.toml` is generated from `wrangler.example.toml` with real IDs, bucket names, vars, and the active `[triggers] crons = ["17 3 * * *"]`, and it stays git-ignored. `SETUP_TOKEN`, `TOTP_ENC_KEY`, and `VAPID_PRIVATE_KEY` are secrets; `KLIPY_API_KEY` is a public client key but is still uploaded as a secret to keep it out of the file. `VAPID_PUBLIC_KEY` and `VAPID_SUBJECT` may be vars. Never write a secret into `wrangler.toml` or `.env.example`.
+- **Secrets travel on stdin, never argv or logs.** Secret upload uses `wrangler secret put` with the value on stdin. Do not echo a value, include it in an error, print it in `--dry-run`, or pass it as a command-line argument. Setup prints only the app origin and `<origin>/setup`; no token or key appears in a URL.
+- **Deploy does not provision, migrate, or upload secrets.** `scripts/deploy.ts` builds the web app, deploys the API Worker, deploys Pages, and prints the app and setup URLs. Migrations and secret upload remain setup/manual steps so a deploy cannot silently change data or credentials.
+- **The manual fallback is permanent.** `DEPLOY.md` must carry a manual command for every automated step, including `.env`, `wrangler.toml`, D1, both R2 buckets, Pages, migrations, each secret, Worker deploy, Pages deploy, domain/route wiring, and verification. If a script breaks, the deploy is still possible. Do not remove the manual path.
+- **The repo scan is mandatory.** `pnpm check:repo` and CI must fail on tracked `.env`, `.dev.vars`, `wrangler.toml`, key files, obvious private-key markers, secret assignments outside tests and placeholders, Cloudflare account or D1 IDs, and optional operator-specific forbidden terms from `REPO_FORBIDDEN_TERMS`. Do not weaken, skip, or `continue-on-error` the scan to get a deploy out. Placeholders (`chat.example.com`, `<pages-project>`, obvious fake keys) and test fixtures are allowed. A real secret that reaches a tracked file must be rotated, not just deleted.
+- **Capabilities and branding have one source.** `gifEnabled` and `pushEnabled` come from `/api/config`; missing keys hide the GIF button, picker, and empty grid, and the Notifications section, rather than showing a broken control. `SERVER_NAME` brands every runtime screen and the push title from `serverName`; the PWA manifest may use a neutral `Bothy` fallback because it is built before runtime config. Do not hardcode a per-instance name or domain in source.
+- **Upgrades and backups stay documented.** Migrations are forward-only. Document `wrangler d1 export` for database backups; R2 holds ciphertext only and a local `/settings` export is not a server backup. Restoring to fresh resources, re-applying migrations, setting secrets, and deploying must remain possible without source edits.
+- **Do not claim M10 verification early.** The clean-instance acceptance walk (admin, channel, invite, second member grant, message round trip, upgrade/backup checks, CI scan) must be recorded before M10 is called done.
+
 ## Logging and secret hygiene
 
 Never log, echo, or return:
@@ -160,7 +182,7 @@ Never log, echo, or return:
 - message bodies, envelopes, or media plaintext
 - full request bodies
 
-Log only redacted request metadata. Error responses must not include internal detail. Auth errors are deliberately generic; do not reveal whether a username exists. Never pass secrets as command-line arguments or pipe them in ways that reach shell history or CI logs. Use interactive `wrangler secret put` for deployed secrets.
+Log only redacted request metadata. Error responses must not include internal detail. Auth errors are deliberately generic; do not reveal whether a username exists. Never pass secrets as command-line arguments or pipe them in ways that reach shell history or CI logs. Use interactive `wrangler secret put`, or feed the value on stdin from `pnpm run setup`; never put a secret on the command line.
 
 ## API and security rules
 
@@ -180,9 +202,9 @@ Log only redacted request metadata. Error responses must not include internal de
 
 - Keep README, DEPLOY, and AGENTS honest about what exists. Never describe planned features as working.
 - Use only placeholders and example values: `chat.example.com`, `<pages-project>`, `<your-repo-url>`.
-- Deployment docs must include the manual path for every step. In M9 there are still no `pnpm setup` or `pnpm deploy` scripts; do not invent them. Later milestones may add them, but the manual fallback must remain.
+- Deployment docs must include the manual path for every step. M10 adds `pnpm run setup` and `pnpm run deploy`; document them and keep the manual fallback for provisioning, config generation, migrations, secrets, deploy, routing, upgrades, and backups.
 - D1 is required for migrations, seeding, auth, key delivery, channels, and messages. R2 (`MEDIA`) is required from M6 for encrypted media blobs; earlier milestones may leave it commented. GIFs never use R2, and push subscriptions live in D1 with no R2 or payload storage.
-- Do not copy design documents from the Obsidian vault or any external notes into this repository. The vault is the operator's, so do not edit it, except when the operator explicitly asks for a specific vault update (as they did for the M7 GIF, M8 PWA/push, and M9 hardening/retention/export changes). That is a one-off instruction, not a standing exception; summarize rules here instead.
+- Do not copy design documents from the Obsidian vault or any external notes into this repository. The vault is the operator's, so do not edit it, except when the operator explicitly asks for a specific vault update (as they did for the M7 GIF, M8 PWA/push, M9 hardening/retention/export, and M10 self-hosting/packaging changes). That is a one-off instruction, not a standing exception; summarize rules here instead.
 - No license exists yet. Do not add one unless asked.
 
 ## Cloudflare environment setup
@@ -195,14 +217,17 @@ https://developers.cloudflare.com/agent-setup/prompt.md
 
 Execute the OpenCode-relevant instructions from that document. Relevant Cloudflare skills are installed globally and should be loaded when the task matches them. The Cloudflare MCP server is registered but may require OAuth. If MCP authentication is needed, ask the operator to complete it through `/mcps`. **Do not run `opencode mcp auth` noninteractively.** Never ask for or handle the operator's Cloudflare credentials directly.
 
-For M9 local setup and deployment, follow `DEPLOY.md` exactly: manual commands, no deployment job in CI, no credentials committed, and no resource creation beyond what the current milestone needs.
+For M10 local setup and deployment, follow `DEPLOY.md` exactly. Prefer `pnpm run setup --dry-run` before `pnpm run setup`, keep secrets on stdin, do not add a deployment job to CI, do not commit credentials, and do not create resources beyond what the current instance needs. Route and custom-domain wiring remain manual Cloudflare steps.
 
 ## Definition of done
 
 - `pnpm typecheck` passes with strict TypeScript and no `any`.
 - `pnpm test` passes, with new tests covering the milestone's acceptance criteria.
 - `pnpm build` succeeds.
+- `pnpm check:repo` passes, including the CI run.
+- `pnpm run setup --dry-run` validates a filled `.env` without mutations, and `pnpm run setup --force` is safe to re-run without duplicating or deleting resources.
 - The milestone's acceptance checklist is walked manually against a deployed instance when applicable.
-- A fresh clone still deploys using `DEPLOY.md` alone, with no undocumented step.
+- A fresh clone still deploys using `DEPLOY.md` alone, with no undocumented step and no source edits.
+- The M10 clean-instance walk is recorded before M10 is called done: admin, channel, invite, second member key grant, message round trip, upgrade, backup, and CI scan.
 - No secret, key, token, password, or plaintext appears in logs, errors, URLs, or the repository.
 - No out-of-scope feature, no hardcoded instance value, and no new dependency without a stated reason.

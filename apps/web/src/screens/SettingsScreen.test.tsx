@@ -114,6 +114,7 @@ describe('SettingsScreen account section', () => {
     expect(screen.getAllByText('Example Chat').length).toBeGreaterThan(0);
     expect(screen.getByText('alex')).toBeInTheDocument();
     expect(screen.getByText('Admin')).toBeInTheDocument();
+    expect(screen.queryByText(/Bothy/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to chat/i })).toHaveAttribute(
       'href',
       '/chat',
