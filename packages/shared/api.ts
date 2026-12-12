@@ -58,6 +58,8 @@ export interface PublicConfig {
   readonly pushEnabled: boolean;
   /** Present only when pushEnabled is true. */
   readonly vapidPublicKey?: string;
+  /** True while at least one unused, unexpired, unrevoked invite exists. */
+  readonly joinEnabled: boolean;
   readonly selfPasswordChangeEnabled: boolean;
   readonly keySuite: KeySuite;
 }
@@ -222,6 +224,37 @@ export interface SyncResponse {
   readonly keyVersion: number;
   readonly rotationState: RotationState;
   readonly grantsPending: boolean;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Invites                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** One invite row from GET /api/invites. Never includes the code. */
+export interface InviteSummary {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly usedBy: number | null;
+  readonly revokedAt: string | null;
+}
+
+/** GET /api/invites */
+export interface InvitesResponse {
+  readonly invites: readonly InviteSummary[];
+}
+
+/** POST /api/invites */
+export interface CreateInviteRequest {
+  /** 1..INVITE_MAX_HOURS; defaults to INVITE_TTL_HOURS. */
+  readonly expiresInHours?: number;
+}
+
+/** POST /api/invites. The code is returned once and never stored. */
+export interface CreateInviteResponse {
+  readonly id: string;
+  readonly code: string;
+  readonly expiresAt: string;
 }
 
 /* -------------------------------------------------------------------------- */

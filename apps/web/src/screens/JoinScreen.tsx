@@ -59,7 +59,29 @@ export function JoinScreen() {
 
   const busy = phase !== 'idle';
 
-  if (inviteCode === null || state.status === 'idle') {
+  if (inviteCode === null) {
+    if (!config.joinEnabled) {
+      return (
+        <AuthCard
+          serverName={config.serverName}
+          title="Joining is closed"
+          subtitle="No active invite. Ask an admin for an invite link."
+          footer={<AppLink href="/login">Sign in</AppLink>}
+        />
+      );
+    }
+
+    return (
+      <AuthCard
+        serverName={config.serverName}
+        title="Invite link missing"
+        subtitle="This invite link is missing its code."
+        footer={<AppLink href="/login">Sign in</AppLink>}
+      />
+    );
+  }
+
+  if (state.status === 'idle') {
     return (
       <AuthCard
         serverName={config.serverName}

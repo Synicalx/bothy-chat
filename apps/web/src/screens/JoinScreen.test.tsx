@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../api/transport';
-import { renderWithApp } from '../test/app-context';
+import { renderWithApp, testConfig } from '../test/app-context';
 import { JoinScreen } from './JoinScreen';
 
 const mocks = vi.hoisted(() => ({
@@ -66,7 +66,10 @@ describe('JoinScreen', () => {
   it('reads and strips the fragment, then registers with the invite code', async () => {
     window.history.replaceState(null, '', '/join#invite-code-123');
     const user = userEvent.setup();
-    const { context } = renderWithApp(<JoinScreen />, { setupRequired: false });
+    const { context } = renderWithApp(<JoinScreen />, {
+      setupRequired: false,
+      config: { ...testConfig, joinEnabled: false },
+    });
 
     expect(window.location.pathname).toBe('/join');
     expect(window.location.hash).toBe('');
@@ -103,8 +106,30 @@ describe('JoinScreen', () => {
     expect(window.location.pathname).toBe('/login');
   });
 
-  it('reports a missing invite code without calling the server', async () => {
-    renderWithApp(<JoinScreen />, { setupRequired: false });
+  it('reports that joining is closed when there is no code and no active invite', async () => {
+    renderWithApp(<JoinScreen />, {
+      setupRequired: false,
+      config: { ...testConfig, joinEnabled: false },
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Joining is closed' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('No active invite. Ask an admin for an invite link.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    expect(mocks.postInviteValidate).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing invite code while invites are active', async () => {
+    renderWithApp(<JoinScreen />, {
+      setupRequired: false,
+      config: { ...testConfig, joinEnabled: true },
+    });
 
     expect(
       await screen.findByRole('heading', { name: 'Invite link missing' }),
@@ -119,7 +144,10 @@ describe('JoinScreen', () => {
       new ApiClientError('api', 'invite_invalid'),
     );
 
-    renderWithApp(<JoinScreen />, { setupRequired: false });
+    renderWithApp(<JoinScreen />, {
+      setupRequired: false,
+      config: { ...testConfig, joinEnabled: false },
+    });
 
     expect(
       await screen.findByRole('heading', { name: 'Invite no longer valid' }),

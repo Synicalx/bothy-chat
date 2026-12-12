@@ -4,6 +4,7 @@ import {
   createInvite,
   getInviteByCodeHash,
   getInviteById,
+  hasActiveInvites,
   listActiveInvites,
   listInvites,
   markInviteUsed,
@@ -144,6 +145,41 @@ describe('invites queries', () => {
         await listActiveInvites(TEST_DB, '2026-12-11T12:00:00.000Z')
       ).map((invite) => invite.id),
     ).toEqual(['old']);
+
+    expect(await hasActiveInvites(TEST_DB, '2026-12-11T12:00:00.000Z')).toBe(true);
+    expect(await hasActiveInvites(TEST_DB, '2026-12-20T00:00:00.000Z')).toBe(false);
+  });
+
+  it('reports no active invites for used, revoked, and expired rows', async () => {
+    const admin = await createTestAccount();
+    await createInvite(TEST_DB, {
+      ...BASE_INVITE,
+      id: 'used',
+      codeHash: 'hash-used',
+      createdBy: admin.id,
+    });
+    await markInviteUsed(
+      TEST_DB,
+      'used',
+      admin.id,
+      '2026-12-11T11:00:00.000Z',
+    );
+    await createInvite(TEST_DB, {
+      ...BASE_INVITE,
+      id: 'revoked',
+      codeHash: 'hash-revoked',
+      createdBy: admin.id,
+    });
+    await revokeInvite(TEST_DB, 'revoked', '2026-12-11T11:00:00.000Z');
+    await createInvite(TEST_DB, {
+      ...BASE_INVITE,
+      id: 'expired',
+      codeHash: 'hash-expired',
+      createdBy: admin.id,
+      expiresAt: '2026-12-11T11:30:00.000Z',
+    });
+
+    expect(await hasActiveInvites(TEST_DB, '2026-12-11T12:00:00.000Z')).toBe(false);
   });
 
   it('enforces unique invite ids and code hashes', async () => {

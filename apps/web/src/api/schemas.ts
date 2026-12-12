@@ -2,7 +2,10 @@ import type {
   ChannelSummary,
   ChannelsResponse,
   CreateChannelResponse,
+  CreateInviteResponse,
   GrantSealsResponse,
+  InvitesResponse,
+  InviteSummary,
   KeysPendingResponse,
   KeysResponse,
   MediaUploadResponse,
@@ -15,6 +18,8 @@ import {
   CHANNEL_NAME_MAX_LENGTH,
   CHANNEL_NAME_MIN_LENGTH,
   CHANNEL_TOPIC_MAX_LENGTH,
+  INVITE_MAX_HOURS,
+  INVITE_MIN_HOURS,
   KEY_SUITE,
   MAX_MESSAGE_CIPHERTEXT_BYTES,
   MAX_SEALS_PER_REQUEST,
@@ -200,6 +205,17 @@ export const resetInput = z.strictObject({
 
 export const inviteValidateInput = z.strictObject({
   code: inviteCodeInput,
+});
+
+export const inviteIdInput = z.uuid();
+
+export const createInviteInput = z.strictObject({
+  expiresInHours: z
+    .number()
+    .int()
+    .min(INVITE_MIN_HOURS)
+    .max(INVITE_MAX_HOURS)
+    .optional(),
 });
 
 export const resetValidateInput = z.strictObject({
@@ -419,6 +435,24 @@ export const inviteValidateResponse = z.strictObject({
   valid: z.literal(true),
   expiresAt: z.string().min(1),
 }) satisfies z.ZodType<{ readonly valid: true; readonly expiresAt: string }>;
+
+export const createInviteResponse = z.strictObject({
+  id: z.uuid(),
+  code: z.string().min(1).max(256),
+  expiresAt: z.string().min(1),
+}) satisfies z.ZodType<CreateInviteResponse>;
+
+export const inviteSummaryResponse = z.strictObject({
+  id: z.uuid(),
+  createdAt: z.string().min(1),
+  expiresAt: z.string().min(1),
+  usedBy: safePositive.nullable(),
+  revokedAt: z.string().min(1).nullable(),
+}) satisfies z.ZodType<InviteSummary>;
+
+export const invitesResponse = z.strictObject({
+  invites: z.array(inviteSummaryResponse),
+}) satisfies z.ZodType<InvitesResponse>;
 
 export const resetValidateResponse = z.strictObject({
   valid: z.literal(true),

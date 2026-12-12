@@ -2,8 +2,11 @@ import type {
   ChannelsResponse,
   CreateChannelRequest,
   CreateChannelResponse,
+  CreateInviteRequest,
+  CreateInviteResponse,
   GrantSeal,
   GrantSealsResponse,
+  InvitesResponse,
   KeysPendingResponse,
   KeysResponse,
   MediaKind,
@@ -20,6 +23,7 @@ import type {
 import {
   ApiClientError,
   deleteJson,
+  deleteNoBody,
   getBlob,
   getJson,
   patchJson,
@@ -32,10 +36,14 @@ import {
   channelsResponse,
   createChannelInput,
   createChannelResponse,
+  createInviteInput,
+  createInviteResponse,
   grantKeysInput,
   grantSealsResponse,
+  inviteIdInput,
   inviteValidateInput,
   inviteValidateResponse,
+  invitesResponse,
   keysPendingResponse,
   keysResponse,
   loginPasswordInput,
@@ -67,6 +75,7 @@ import {
   syncLimitInput,
   syncResponse,
   syncSinceInput,
+  totpCodeInput,
   usernameInput,
 } from './schemas';
 import type {
@@ -161,6 +170,28 @@ export async function postInviteValidate(
 ): Promise<{ valid: true; expiresAt: string }> {
   const body = parseInput(inviteValidateInput, { code });
   return postParsed('/api/invites/validate', body, inviteValidateResponse);
+}
+
+export async function createInvite(
+  input: CreateInviteRequest,
+  totpCode: string,
+): Promise<CreateInviteResponse> {
+  const body = parseInput(createInviteInput, input);
+  const code = parseInput(totpCodeInput, totpCode);
+  return postParsed('/api/invites', body, createInviteResponse, {
+    headers: { 'X-TOTP-Code': code },
+  });
+}
+
+/** Lists invites for an admin. Codes are never returned by this route. */
+export async function getInvites(): Promise<InvitesResponse> {
+  return getParsed('/api/invites', invitesResponse);
+}
+
+/** Revokes an unused invite. The route takes no request body. */
+export async function deleteInvite(id: string): Promise<void> {
+  const inviteId = parseInput(inviteIdInput, id);
+  await deleteNoBody(`/api/invites/${inviteId}`);
 }
 
 export async function postLoginPassword(

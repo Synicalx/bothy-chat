@@ -87,6 +87,7 @@ import {
   pushSubscribeBody,
   pushUnsubscribeBody,
 } from './routes/push';
+import { hasActiveInvites } from './db';
 import { jsonError, jsonResponse, rateLimited } from './http';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
@@ -289,12 +290,17 @@ async function handleConfig(ctx: AuthContext): Promise<Response> {
     return limited;
   }
 
-  // M2: setupRequired comes from D1. GIFs are client-direct; push is enabled
-  // only when both VAPID keys are present. Never advertise a capability this
-  // build cannot serve.
+  // M2: setupRequired and joinEnabled come from D1. GIFs are client-direct;
+  // push is enabled only when both VAPID keys are present. Never advertise a
+  // capability this build cannot serve.
+  const [accountCount, joinEnabled] = await Promise.all([
+    countAccounts(ctx.db),
+    hasActiveInvites(ctx.db, ctx.now.toISOString()),
+  ]);
   const config: PublicConfig = {
     serverName: ctx.config.serverName,
-    setupRequired: (await countAccounts(ctx.db)) === 0,
+    setupRequired: accountCount === 0,
+    joinEnabled,
     gifEnabled: ctx.config.gifEnabled,
     ...(ctx.config.gifEnabled && ctx.config.klipyApiKey !== null
       ? { gifProvider: GIF_PROVIDER, gifClientKey: ctx.config.klipyApiKey }

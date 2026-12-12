@@ -3,7 +3,10 @@ import { bytesToBase64, encodeBase32 } from '@bothy/shared/crypto';
 
 import {
   EndpointValidationError,
+  createInvite,
+  deleteInvite,
   deletePushSubscribe,
+  getInvites,
   getKeys,
   getKeysPending,
   getMembers,
@@ -357,6 +360,107 @@ describe('sync endpoint', () => {
 
   it('rejects a zero limit before fetching', async () => {
     await expect(getSync(0, 0)).rejects.toBeInstanceOf(EndpointValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('invite endpoints', () => {
+  const inviteId = '00000000-0000-4000-8000-000000000000';
+
+  it('creates an invite with the expiry in the body and TOTP in a header', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          id: inviteId,
+          code: 'invite-code-once',
+          expiresAt: '2026-12-13T09:00:00Z',
+        },
+        201,
+      ),
+    );
+
+    await expect(
+      createInvite({ expiresInHours: 12 }, '123456'),
+    ).resolves.toEqual({
+      id: inviteId,
+      code: 'invite-code-once',
+      expiresAt: '2026-12-13T09:00:00Z',
+    });
+
+    const { path, init } = lastCall();
+    const headers = init.headers as Record<string, string>;
+    expect(path).toBe('/api/invites');
+    expect(init.method).toBe('POST');
+    expect(headers['X-TOTP-Code']).toBe('123456');
+    expect(bodyOf(init)).toEqual({ expiresInHours: 12 });
+  });
+
+  it('rejects an expiry outside 1 to 24 hours before fetching', async () => {
+    await expect(createInvite({ expiresInHours: 25 }, '123456')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(createInvite({ expiresInHours: 0 }, '123456')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed authenticator code before fetching', async () => {
+    await expect(createInvite({ expiresInHours: 12 }, '12345')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lists invites without codes', async () => {
+    const invite = {
+      id: inviteId,
+      createdAt: '2026-12-12T09:00:00Z',
+      expiresAt: '2026-12-13T09:00:00Z',
+      usedBy: null,
+      revokedAt: null,
+    };
+    fetchMock.mockResolvedValue(jsonResponse({ invites: [invite] }));
+
+    await expect(getInvites()).resolves.toEqual({ invites: [invite] });
+    expect(lastCall().path).toBe('/api/invites');
+  });
+
+  it('rejects an invite list that includes a code', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        invites: [
+          {
+            id: inviteId,
+            createdAt: '2026-12-12T09:00:00Z',
+            expiresAt: '2026-12-13T09:00:00Z',
+            usedBy: null,
+            revokedAt: null,
+            code: 'must-not-be-here',
+          },
+        ],
+      }),
+    );
+
+    await expect(getInvites()).rejects.toMatchObject({ kind: 'invalid_response' });
+  });
+
+  it('revokes an invite with a bodyless DELETE', async () => {
+    fetchMock.mockResolvedValue(noContent());
+
+    await expect(deleteInvite(inviteId)).resolves.toBeUndefined();
+
+    const { path, init } = lastCall();
+    expect(path).toBe(`/api/invites/${inviteId}`);
+    expect(init.method).toBe('DELETE');
+    expect(init.body).toBeUndefined();
+    expect((init.headers as Record<string, string>)['X-Bothy']).toBe('1');
+  });
+
+  it('rejects a malformed invite id before fetching', async () => {
+    await expect(deleteInvite('not-a-uuid')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

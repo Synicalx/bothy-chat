@@ -36,6 +36,7 @@ describe('M1 API types', () => {
       setupRequired: false,
       gifEnabled: false,
       pushEnabled: false,
+      joinEnabled: false,
       selfPasswordChangeEnabled: false,
       keySuite: KEY_SUITE,
     };

@@ -14,6 +14,7 @@ import {
 export const testConfig: PublicConfig = {
   serverName: 'Example Chat',
   setupRequired: true,
+  joinEnabled: false,
   gifEnabled: false,
   pushEnabled: false,
   selfPasswordChangeEnabled: false,

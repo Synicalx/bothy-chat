@@ -1,7 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import type { InviteSummary } from '@bothy/shared';
+import {
+  INVITE_MAX_HOURS,
+  INVITE_MIN_HOURS,
+  INVITE_TTL_HOURS,
+  TOTP_DIGITS,
+} from '@bothy/shared/config';
 
+import { createInvite, deleteInvite, getInvites } from '../api/endpoints';
+import { ApiClientError } from '../api/transport';
 import { AppLink } from '../components/AppLink';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { TextField } from '../components/Form';
 import { clearLocalData } from '../db/clear';
 import { buildLocalExport, downloadLocalExport } from '../export/export';
 import {
@@ -15,9 +25,76 @@ import {
   type PushClientErrorCode,
 } from '../push/push';
 import { useApp } from '../state/app';
+import { totpCodeError } from './validation';
 
 type PushState = 'checking' | 'subscribed' | 'unsubscribed';
 type SettingsDialog = 'export' | 'clear' | null;
+
+type InviteStatus = 'active' | 'used' | 'revoked' | 'expired';
+
+const INVITE_STATUS_LABEL: Readonly<Record<InviteStatus, string>> = {
+  active: 'Active',
+  used: 'Used',
+  revoked: 'Revoked',
+  expired: 'Expired',
+};
+
+const INVITE_LOAD_ERROR_TEXT = 'Could not load invites. Try again.';
+const INVITE_CREATE_ERROR_TEXT = 'Could not create the invite. Try again.';
+const INVITE_REVOKE_ERROR_TEXT = 'Could not revoke the invite. Try again.';
+const INVITE_TOTP_MISSING_TEXT = 'Enter your authenticator code.';
+const INVITE_TOTP_INVALID_TEXT = 'Code is incorrect.';
+const INVITE_RATE_LIMITED_TEXT = 'Too many attempts. Try again shortly.';
+
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+function formatWhen(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Unknown time' : DATE_FORMAT.format(date);
+}
+
+function inviteStatus(invite: InviteSummary, now: number): InviteStatus {
+  if (invite.usedBy !== null) {
+    return 'used';
+  }
+  if (invite.revokedAt !== null) {
+    return 'revoked';
+  }
+  const expiresAt = new Date(invite.expiresAt).getTime();
+  if (Number.isNaN(expiresAt) || expiresAt <= now) {
+    return 'expired';
+  }
+  return 'active';
+}
+
+function inviteCreateErrorText(error: unknown): string {
+  if (error instanceof ApiClientError) {
+    if (error.code === 'totp_required') {
+      return INVITE_TOTP_MISSING_TEXT;
+    }
+    if (error.code === 'invalid_credentials') {
+      return INVITE_TOTP_INVALID_TEXT;
+    }
+    if (error.code === 'rate_limited') {
+      return INVITE_RATE_LIMITED_TEXT;
+    }
+  }
+  return INVITE_CREATE_ERROR_TEXT;
+}
+
+function inviteRevokeErrorText(error: unknown): string {
+  if (error instanceof ApiClientError && error.code === 'rate_limited') {
+    return INVITE_RATE_LIMITED_TEXT;
+  }
+  return INVITE_REVOKE_ERROR_TEXT;
+}
+
+function createInviteUrl(code: string): string {
+  return `${window.location.origin}/join#${code}`;
+}
 
 const PUSH_ERROR_TEXT: Readonly<Record<PushClientErrorCode, string>> = {
   unsupported: 'This browser does not support notifications.',
@@ -72,6 +149,23 @@ export function SettingsScreen() {
   const [clearBusy, setClearBusy] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
 
+  const isAdmin = session?.account.role === 'admin';
+  const [invites, setInvites] = useState<readonly InviteSummary[]>([]);
+  const [invitesLoading, setInvitesLoading] = useState(false);
+  const [invitesError, setInvitesError] = useState<string | null>(null);
+  const [inviteHours, setInviteHours] = useState(String(INVITE_TTL_HOURS));
+  const [inviteTotpCode, setInviteTotpCode] = useState('');
+  const [inviteFieldErrors, setInviteFieldErrors] = useState<{
+    readonly hours?: string;
+    readonly code?: string;
+  }>({});
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [createdInviteUrl, setCreatedInviteUrl] = useState<string | null>(null);
+  const [inviteCopyStatus, setInviteCopyStatus] = useState<string | null>(null);
+  const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+
   const pushPublicKey =
     config.pushEnabled && config.vapidPublicKey !== undefined
       ? config.vapidPublicKey
@@ -104,6 +198,28 @@ export function SettingsScreen() {
       active = false;
     };
   }, [canToggle]);
+
+  const loadInvites = useCallback(async (): Promise<void> => {
+    setInvitesLoading(true);
+    try {
+      const result = await getInvites();
+      setInvites(result.invites);
+      setInvitesError(null);
+    } catch {
+      setInvitesError(INVITE_LOAD_ERROR_TEXT);
+    } finally {
+      setInvitesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return undefined;
+    }
+
+    void loadInvites();
+    return undefined;
+  }, [isAdmin, loadInvites]);
 
   const handleToggle = useCallback(async (): Promise<void> => {
     if (pushPublicKey === null || pushBusy) {
@@ -226,6 +342,90 @@ export function SettingsScreen() {
     }
   }, [clearBusy, logout, setFlash]);
 
+  const handleCreateInvite = useCallback(
+    async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+      event.preventDefault();
+      if (!isAdmin || inviteBusy) {
+        return;
+      }
+
+      const hours = Number(inviteHours);
+      const nextErrors = {
+        hours:
+          Number.isInteger(hours) &&
+          hours >= INVITE_MIN_HOURS &&
+          hours <= INVITE_MAX_HOURS
+            ? undefined
+            : `Enter a whole number from ${INVITE_MIN_HOURS} to ${INVITE_MAX_HOURS}.`,
+        code: totpCodeError(inviteTotpCode) ?? undefined,
+      };
+
+      setInviteFieldErrors(nextErrors);
+      setInviteError(null);
+
+      if (Object.values(nextErrors).some((value) => value !== undefined)) {
+        return;
+      }
+
+      setInviteBusy(true);
+      try {
+        const created = await createInvite(
+          { expiresInHours: hours },
+          inviteTotpCode,
+        );
+        setCreatedInviteUrl(createInviteUrl(created.code));
+        setInviteCopyStatus(null);
+        setInviteTotpCode('');
+        setInviteFieldErrors({});
+        await loadInvites();
+      } catch (error) {
+        setInviteError(inviteCreateErrorText(error));
+      } finally {
+        setInviteBusy(false);
+      }
+    },
+    [
+      inviteBusy,
+      inviteHours,
+      inviteTotpCode,
+      isAdmin,
+      loadInvites,
+    ],
+  );
+
+  const handleCopyInviteUrl = useCallback(async (): Promise<void> => {
+    if (createdInviteUrl === null) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(createdInviteUrl);
+      setInviteCopyStatus('Link copied.');
+    } catch {
+      setInviteCopyStatus('Could not copy. Select the link and copy it manually.');
+    }
+  }, [createdInviteUrl]);
+
+  const handleRevokeInvite = useCallback(
+    async (invite: InviteSummary): Promise<void> => {
+      if (revokingInviteId !== null) {
+        return;
+      }
+
+      setRevokingInviteId(invite.id);
+      setRevokeError(null);
+      try {
+        await deleteInvite(invite.id);
+        await loadInvites();
+      } catch (error) {
+        setRevokeError(inviteRevokeErrorText(error));
+      } finally {
+        setRevokingInviteId(null);
+      }
+    },
+    [loadInvites, revokingInviteId],
+  );
+
   if (session === null) {
     return null;
   }
@@ -268,6 +468,152 @@ export function SettingsScreen() {
           {logoutBusy ? 'Logging out…' : 'Log out'}
         </button>
       </section>
+
+      {isAdmin && (
+        <section
+          className="settings-section"
+          aria-labelledby="settings-invites-title"
+        >
+          <h2 id="settings-invites-title">Invites</h2>
+          <p className="settings-description">
+            Create a single-use invite link for a new member. The link expires
+            after the duration you choose.
+          </p>
+
+          <form
+            className="form settings-invite-form"
+            onSubmit={(event) => void handleCreateInvite(event)}
+            noValidate
+          >
+            <div className="settings-invite-fields">
+              <TextField
+                id="invite-hours"
+                label="Duration (hours)"
+                type="number"
+                inputMode="numeric"
+                min={INVITE_MIN_HOURS}
+                max={INVITE_MAX_HOURS}
+                step={1}
+                value={inviteHours}
+                onChange={(event) => setInviteHours(event.target.value)}
+                hint={`Between ${INVITE_MIN_HOURS} and ${INVITE_MAX_HOURS} hours.`}
+                error={inviteFieldErrors.hours}
+                disabled={inviteBusy}
+                required
+              />
+              <TextField
+                id="invite-code"
+                label="Authenticator code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]*"
+                maxLength={TOTP_DIGITS}
+                value={inviteTotpCode}
+                onChange={(event) =>
+                  setInviteTotpCode(
+                    event.target.value.replace(/\D/g, '').slice(0, TOTP_DIGITS),
+                  )
+                }
+                hint={`A fresh ${TOTP_DIGITS}-digit code is required.`}
+                error={inviteFieldErrors.code}
+                disabled={inviteBusy}
+                required
+              />
+            </div>
+            {inviteError !== null && (
+              <p className="settings-error" role="alert">
+                {inviteError}
+              </p>
+            )}
+            <button type="submit" disabled={inviteBusy}>
+              {inviteBusy ? 'Creating invite…' : 'Create invite'}
+            </button>
+          </form>
+
+          {createdInviteUrl !== null && (
+            <div className="invite-created">
+              <p className="settings-toggle-title">Invite link</p>
+              <p className="settings-note">
+                Copy this link now. It is shown once and will not be shown again.
+              </p>
+              <div className="invite-url-row">
+                <code className="invite-url">{createdInviteUrl}</code>
+                <button
+                  type="button"
+                  className="button-secondary invite-copy"
+                  onClick={() => void handleCopyInviteUrl()}
+                >
+                  Copy link
+                </button>
+              </div>
+              {inviteCopyStatus !== null && (
+                <p className="settings-toggle-status" role="status">
+                  {inviteCopyStatus}
+                </p>
+              )}
+              <p className="settings-note">
+                Anyone with this link can create an account until it expires or
+                is revoked. Do not share it publicly.
+              </p>
+            </div>
+          )}
+
+          <h3 className="settings-invite-heading">Existing invites</h3>
+          {invitesLoading ? (
+            <p className="settings-note" role="status">
+              Loading invites…
+            </p>
+          ) : invitesError !== null ? (
+            <p className="settings-error" role="alert">
+              {invitesError}
+            </p>
+          ) : invites.length === 0 ? (
+            <p className="settings-note">No invites yet.</p>
+          ) : (
+            <ul className="invite-list">
+              {invites.map((invite) => {
+                const status = inviteStatus(invite, Date.now());
+                const created = formatWhen(invite.createdAt);
+                return (
+                  <li className="invite-row" key={invite.id}>
+                    <div className="invite-row-main">
+                      <span className={`invite-status invite-status-${status}`}>
+                        {INVITE_STATUS_LABEL[status]}
+                      </span>
+                      <span className="invite-row-time">
+                        Created {created}
+                      </span>
+                      <span className="invite-row-time">
+                        Expires {formatWhen(invite.expiresAt)}
+                      </span>
+                    </div>
+                    {status === 'active' && (
+                      <button
+                        type="button"
+                        className="link-button invite-revoke"
+                        aria-label={`Revoke invite created ${created}`}
+                        onClick={() => void handleRevokeInvite(invite)}
+                        disabled={revokingInviteId !== null}
+                      >
+                        {revokingInviteId === invite.id ? 'Revoking…' : 'Revoke'}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {revokeError !== null && (
+            <p className="settings-error" role="alert">
+              {revokeError}
+            </p>
+          )}
+          <p className="settings-note">
+            Invite codes are shown only once. This list never contains the code.
+          </p>
+        </section>
+      )}
 
       {pushPublicKey !== null && (
         <section

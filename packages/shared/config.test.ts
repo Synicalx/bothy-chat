@@ -14,9 +14,9 @@ import {
   GIF_TIMEOUT_MS,
   IMAGE_MAX_EDGE_PX,
   IMAGE_QUALITY,
-  INVITE_MAX_DAYS,
-  INVITE_MIN_DAYS,
-  INVITE_TTL_DAYS,
+  INVITE_MAX_HOURS,
+  INVITE_MIN_HOURS,
+  INVITE_TTL_HOURS,
   KEY_SUITE,
   MAX_GIF_QUERY_LENGTH,
   MAX_JSON_BODY_BYTES,
@@ -75,9 +75,9 @@ describe('build tunables', () => {
     expect(TOTP_DIGITS).toBe(6);
     expect(TOTP_WINDOW_STEPS).toBe(1);
 
-    expect(INVITE_TTL_DAYS).toBe(7);
-    expect(INVITE_MIN_DAYS).toBe(1);
-    expect(INVITE_MAX_DAYS).toBe(30);
+    expect(INVITE_TTL_HOURS).toBe(24);
+    expect(INVITE_MIN_HOURS).toBe(1);
+    expect(INVITE_MAX_HOURS).toBe(24);
     expect(RESET_TOKEN_TTL_HOURS).toBe(24);
     expect(AUDIT_RETENTION_DAYS).toBe(180);
     expect(AUDIT_ENTRIES_DEFAULT).toBe(100);

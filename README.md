@@ -4,11 +4,20 @@ Bothy is a private chat server for a small group. Many accounts, many channels, 
 
 Bothy is also re-deployable. Anyone can clone this repository, point it at their own Cloudflare account, fill in one `.env`, and run their own independent server. The application code is the same for everyone; only configuration differs. A fresh clone provisions and deploys with `pnpm run setup` and `pnpm run deploy`, and every automated step has a manual fallback in [DEPLOY.md](DEPLOY.md).
 
-## Status: M10 Self-Hosting, Packaging, and Final Deploy Docs
+## Status: M11 Admin Invites UI and Join Gating
 
-M7 GIFs are complete and pushed (`aec6635`), with CI green. M8 PWA and Web Push is complete and pushed (`025078e`), with CI green; manual install and notification checks on real iOS and Android devices still need a deployed instance with VAPID keys. M9 hardening, retention, and local data controls is complete and pushed (`c470154`); automated tests pass, and CI confirmation plus the deployed acceptance walk (header scan, cron trigger, real-device export/clear) are still pending. The current milestone is **M10 Self-Hosting, Packaging, and Final Deploy Docs**, implemented and covered by automated tests.
+M7 GIFs are complete and pushed (`aec6635`), with CI green. M8 PWA and Web Push is complete and pushed (`025078e`), with CI green; manual install and notification checks on real iOS and Android devices still need a deployed instance with VAPID keys. M9 hardening, retention, and local data controls is complete and pushed (`c470154`); automated tests pass, and CI confirmation plus the deployed acceptance walk (header scan, cron trigger, real-device export/clear) are still pending. M10 Self-Hosting, Packaging, and Final Deploy Docs is done and pushed (`38fab15`), with a follow-up CSP fix (`786e11e`) that allows `'wasm-unsafe-eval'` so client Argon2id and libsodium work; the clean-instance acceptance walk is still pending. The current milestone is **M11 Admin Invites UI and Join Gating**, implemented and awaiting final verification.
 
-M10 adds the self-hosting path and the final deployment docs. The scripts, CI scan, branding/capability audit, and documentation are in place; the clean-instance acceptance walk and final verification are still pending. Do not treat M10 as complete until those checks are recorded.
+M11 adds the admin invite screen and the join gate. Automated tests, typecheck, build, and the deployed acceptance walk still need to be recorded before M11 is called done.
+
+What M11 adds:
+
+- `/settings` gets an **Invites** section, visible only to admins. The create form takes a duration in hours (integer 1–24, default 24) and a fresh 6-digit `X-TOTP-Code`. There is no email field and no sending step.
+- On success, the one-time URL `https://<origin>/join#<code>` is shown once with a copy button and a warning that it cannot be shown again. The list below shows created and expiry times and an active, used, revoked, or expired status, without codes. Unused invites can be revoked.
+- `POST /api/invites` now takes `{ expiresInHours?: number }` (1–24, default 24), not days. `INVITE_TTL_HOURS=24`, `INVITE_MIN_HOURS=1`, and `INVITE_MAX_HOURS=24` replace the old day constants. Invite codes remain single-use, stored only as hashes, and delivered only as fragment links.
+- `/api/config` adds `joinEnabled: boolean`, true while at least one unused, unrevoked, unexpired invite exists. This is a deliberate small metadata disclosure so `/join` can show an inactive card instead of a dead form.
+- With no fragment code, `/join` shows "Joining is closed. No active invite. Ask an admin for an invite link." when `joinEnabled` is false, and the existing "Invite link missing." state when it is true. A supplied code is still validated normally, so a valid link joins even if the cached flag is stale; used, revoked, and expired codes show the existing invalid state.
+- Admin member management (promote, remove, reset), the admin settings and audit UI, the avatar UI, and the self-password-change UI remain absent.
 
 What M10 adds:
 
@@ -66,7 +75,7 @@ M7 scope (complete):
 
 **GIFs are a deliberate privacy exception.** Unlike uploaded images and video, GIFs are not end-to-end encrypted and are not stored by Bothy. KLIPY sees each member's IP address and their search and GIF requests, and every recipient's browser contacts KLIPY directly to render the GIF. The encrypted envelope still hides the surrounding message and the selected GIF metadata from the server. Members who need every attachment to be E2E encrypted should use the image and video uploader; GIFs are not available offline unless the browser has already cached them.
 
-What does **not** exist yet: the admin settings/invite/member UI, the audit UI, the avatar UI, and the self-password-change UI. The M9 `/settings` screen adds a local plaintext export and "Log out and clear this device" to the existing Profile and Notifications sections; it still has no admin controls. M10 adds the setup/deploy/check scripts and the final deploy docs, not an admin UI. Do not assume any of the missing UI works based on the design described below. It is later work.
+What does **not** exist yet: the admin member management UI (promote, remove, reset), the admin settings and audit UI, the avatar UI, and the self-password-change UI. M10 adds the setup/deploy/check scripts and the final deploy docs, not an admin UI. M11 adds only the **Invites** section to `/settings`, visible to admins; there is no member-management screen and no audit screen. The M9 `/settings` screen still carries read-only Profile details, the local plaintext export, and "Log out and clear this device". Do not assume any of the missing UI works based on the design described below. It is later work.
 
 ## Requirements
 
@@ -111,7 +120,7 @@ Key architectural rules:
 - **Retention is bounded and batched.** The daily cron purges media older than 90 days and expired auth, rate-limit, and audit rows. It never deletes accounts, channels, keys, unexpired media, avatars, or text messages.
 - **Free-tier sized.** The design targets roughly 15 to 25 daily active people on Cloudflare's free plan. Push fan-out is capped at 40 subscriptions per message to leave headroom under the subrequest limit, and retention runs in batches of 50 to stay inside the CPU budget.
 - **Self-hosting is scripted and idempotent.** `pnpm run setup` provisions or reuses D1, two R2 buckets, and the Pages project; writes `wrangler.toml`; migrates; and uploads secrets through stdin. `pnpm run deploy` builds and deploys the Worker and Pages app. Both are optional: every step has a manual fallback in [DEPLOY.md](DEPLOY.md). Neither script edits source, and neither prints secret values.
-- **Capabilities and branding come from config.** `/api/config` is the only source for `serverName`, `gifEnabled`, and `pushEnabled`. Missing optional keys hide the feature completely. Renaming a server is an env change and a redeploy, not a code change. The build-time PWA manifest keeps a neutral `Bothy` fallback.
+- **Capabilities, branding, and join gating come from config.** `/api/config` is the only source for `serverName`, `gifEnabled`, `pushEnabled`, and `joinEnabled`. Missing optional keys hide the feature completely. `joinEnabled` is derived from D1, not env: it is true while at least one unused, unrevoked, unexpired invite exists, and `/join` shows an inactive card when it is false. Renaming a server is an env change and a redeploy, not a code change. The build-time PWA manifest keeps a neutral `Bothy` fallback.
 
 ### Repository layout
 
@@ -160,6 +169,8 @@ Optional values enable optional capabilities:
 | `VAPID_SUBJECT` | Contact for push services, as a `mailto:` or `https:` URL. Defaults to `mailto:admin@<ALLOWED_ORIGIN host>`. Not returned to clients. |
 
 When an optional value is absent, the capability stays hidden; it is never a broken button. `/api/config` returns `gifEnabled: false` and omits the provider key when `KLIPY_API_KEY` is unset, so the GIF button, picker, and empty grid do not render. Without both VAPID keys, `pushEnabled` is false, `vapidPublicKey` is omitted, and the Notifications section does not render. The M10 audit covers this end to end: branding comes from `serverName` on the setup, join, login, reset, unlock, waiting, chat, sidebar, and settings screens and in the push notification title, and each capability hides itself when its keys are absent. The PWA manifest may use the neutral `Bothy` fallback because it is built before runtime config exists.
+
+`joinEnabled` is not an env value and not a capability key. It is computed from D1 on each `GET /api/config` and is true only while at least one unused, unrevoked, unexpired invite exists. The published boolean tells the join page whether anyone can currently be invited; it never exposes a code or who created an invite. A valid `/join#<code>` link still works when the cached flag is stale, because the code is validated server-side on submit.
 
 Treat `KLIPY_API_KEY` as public configuration. It is visible in the browser and in `/api/config`; do not reuse a confidential key for it. Test keys are limited to 100 requests per hour. Production access is requested through the KLIPY Partner Panel.
 
@@ -241,7 +252,7 @@ For a fresh clone, the M10 fast path is:
 3. Run `pnpm run setup`. It creates or reuses the D1 database, both R2 buckets, and the Pages project; writes the ignored `wrangler.toml`; applies remote migrations; and uploads the required and optional secrets through `wrangler secret put` stdin. It prints the app origin and `<origin>/setup`.
 4. Run `pnpm run deploy`. It requires `INSTANCE_SLUG` and `ALLOWED_ORIGIN` in `.env`, builds the web app, deploys the API Worker, deploys Pages, and prints the app and setup URLs. It does not upload secrets or apply migrations.
 5. Attach the custom domain to the Pages project and the `/api/*` route to the Worker. This remains a one-time Cloudflare dashboard step; the scripts do not manage DNS or routes.
-6. Open `<origin>/setup`, enter `SETUP_TOKEN`, and create the admin. Then create a channel and an invite.
+6. Open `<origin>/setup`, enter `SETUP_TOKEN`, and create the admin. Then create a channel, and create an invite in `/settings` → **Invites** with a fresh TOTP code and a duration of 1–24 hours.
 
 Resource provisioning and migrations are idempotent, but a re-run must pass `--force` because the generated config already exists. `--force` regenerates `wrangler.toml` from `.env` and reuses existing D1, R2, and Pages resources without deleting data. Secrets are read from `.env` and passed to Wrangler on stdin; they never appear in command arguments, logs, the generated config, or the printed URLs. Both VAPID keys are required for push; `KLIPY_API_KEY` is a public client key, not a confidential secret. Missing optional values hide the capability cleanly.
 

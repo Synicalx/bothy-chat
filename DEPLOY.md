@@ -1,6 +1,6 @@
-# Deploying Bothy (M10 Self-Hosting, Packaging, and Final Deploy Docs)
+# Deploying Bothy (M11 Admin Invites UI and Join Gating)
 
-This is the fresh-clone deployment path for **M10 Self-Hosting, Packaging, and Final Deploy Docs**. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It creates the D1 database and both R2 buckets, generates the instance Wrangler config, applies the schema, uploads secrets, and leaves the instance ready for first-run setup.
+This is the fresh-clone deployment path for **M11 Admin Invites UI and Join Gating**. It deploys the static web app to Cloudflare Pages and the API Worker to Cloudflare Workers, with `/api/*` served from the same origin. It creates the D1 database and both R2 buckets, generates the instance Wrangler config, applies the schema, uploads secrets, and leaves the instance ready for first-run setup.
 
 There are two paths:
 
@@ -9,7 +9,7 @@ There are two paths:
 
 Neither path edits source files. The only per-instance values are environment variables, the generated git-ignored `wrangler.toml`, and the deployed secrets. Attaching the custom domain and the `/api/*` route remains a one-time Cloudflare dashboard step because the scripts do not manage DNS or routes.
 
-M7 GIFs and M8 PWA/Web Push are complete and pushed (`025078e` for M8), with CI green; manual install and notification checks on a deployed device still need an instance with VAPID keys. M9 hardening, retention, and local data controls is complete and pushed at `c470154`; automated tests pass, and CI confirmation plus the deployed acceptance walk (header scan, cron trigger, real-device export/clear) are still pending. M10 is implemented and covered by automated tests. The clean-instance M10 acceptance walk — admin, channel, invite, second member grant, message round trip, upgrade, backup, and CI scan — is still pending and must be recorded before M10 is called done.
+M7 GIFs and M8 PWA/Web Push are complete and pushed (`025078e` for M8), with CI green; manual install and notification checks on a deployed device still need an instance with VAPID keys. M9 hardening, retention, and local data controls is complete and pushed at `c470154`; automated tests pass, and CI confirmation plus the deployed acceptance walk (header scan, cron trigger, real-device export/clear) are still pending. M10 self-hosting, packaging, and final deploy docs is done and pushed at `38fab15`, with a follow-up CSP fix at `786e11e` that allows `'wasm-unsafe-eval'` so client Argon2id and libsodium work; the clean-instance M10 acceptance walk — admin, channel, invite, second member grant, message round trip, upgrade, backup, and CI scan — is still pending and must be recorded before M10 is called done. M11 is implemented and awaiting final verification; do not describe the invite UI or join gate as verified until typecheck, tests, build, and the deployed walk are recorded.
 
 GIFs are a deliberate privacy exception. The browser calls `api.klipy.com` directly for search and loads GIF media directly from KLIPY's static hosts. The Worker never proxies, caches, downloads, re-uploads, encrypts, or stores GIF media on R2. KLIPY sees each member's IP address and their search and GIF requests, and recipients contact KLIPY directly when rendering a GIF. Uploaded images and video remain end-to-end encrypted.
 
@@ -140,7 +140,7 @@ Workers routes take precedence over the Pages custom domain for matching paths, 
 
 ### 6. First run
 
-Open `<origin>/setup`, enter `SETUP_TOKEN`, and create the admin account. Then create a channel and an invite. The full walkthrough is under **First run in the browser** below.
+Open `<origin>/setup`, enter `SETUP_TOKEN`, and create the admin account. Then create a channel, and create the first invite in `/settings` → **Invites**. The full walkthrough is under **First run in the browser** below.
 
 ## What setup and deploy do not do
 
@@ -490,6 +490,7 @@ Expected: HTTP 200 with JSON containing the `SERVER_NAME` you configured (for ex
 - Without it: `"gifEnabled":false`; `gifProvider` and `gifClientKey` are absent.
 - With both VAPID keys set: `"pushEnabled":true` and the public `"vapidPublicKey"`.
 - Without them: `"pushEnabled":false`; `vapidPublicKey` is absent.
+- `"joinEnabled"` is true while at least one unused, unrevoked, unexpired invite exists, and false otherwise. It publishes only that boolean, never a code.
 - The VAPID private key and `VAPID_SUBJECT` are never returned.
 
 Also confirm the static app loads at the bare origin:
@@ -533,15 +534,18 @@ With an admin session, confirm the audit read endpoint returns newest-first entr
 3. Scan the authenticator QR code or enter the secret by hand, then enter the current 6 digit code.
 4. After the account is created, sign in with a **fresh** authenticator code. The setup code is already consumed.
 5. The first admin login creates server key version 1 and lands on the channel list. Use the `+` button to create the first channel, then send a message from the composer. It should appear in the timeline and on any other open signed-in tab within a poll.
-6. If you reload in a new tab, the cached key is used. A cleared device shows the unlock screen and asks for the password only.
-7. Open `/settings`. Profile details are read-only. If VAPID is configured, the Notifications section appears; enable it and accept the browser permission prompt. On iOS, install to the home screen first via Share -> Add to Home Screen, then enable notifications. A test message from another account should produce one generic notification with no message content.
+6. Open `/settings` → **Invites**. This section is visible only to admins. Choose a duration in hours (an integer from 1 to 24, default 24), enter a fresh 6-digit `X-TOTP-Code`, and create the invite. The one-time URL `https://chat.example.com/join#<code>` appears once with a copy button and a warning that it cannot be shown again. There is no email field and the app sends nothing; share the link yourself over a channel you trust. The list shows created and expiry times and an active, used, revoked, or expired status, but never a code.
+7. `/settings` Profile details are read-only. If VAPID is configured, the Notifications section appears; enable it and accept the browser permission prompt. On iOS, install to the home screen first via Share -> Add to Home Screen, then enable notifications. A test message from another account should produce one generic notification with no message content.
 8. If the browser offers it, the install banner appears once. Dismissing it is remembered, and it never blocks chat.
 9. In `/settings`, choose **Export this device** and confirm. The browser downloads `bothy-export-YYYY-MM-DD.json`, an unencrypted local snapshot of this device's messages, channels, members, read state, and cached media. Check that it contains no key material, server keys, tokens, TOTP secrets, or outbox entries, and store it accordingly because anyone who opens it can read it.
 10. Choose **Log out and clear this device** and confirm. Every local IndexedDB store, including the key cache, is emptied and the session is signed out. The server account and messages remain. Reopening the app asks you to log in and then unlock, which proves the local wipe and the key re-delivery path both work.
+11. Return to `/settings` → **Invites**. An unused invite can be revoked from the list; revocation is immediate and a used invite cannot be revoked. With no active invite, `GET /api/config` reports `"joinEnabled":false` and `/join` shows "Joining is closed. No active invite. Ask an admin for an invite link." When `joinEnabled` is true and no fragment code is supplied, `/join` keeps the existing "Invite link missing." state. A valid `/join#<code>` link still opens the form even if a cached `joinEnabled` value is stale, because the code is validated server-side.
 
-A second member needs an invite. The invite API exists, but the admin invite UI arrives with later admin screens. Until then, create an invite with `POST /api/invites` and a fresh `X-TOTP-Code` header, then open the returned `/join#<code>` link. The new member waits on the waiting screen until an open member with the key lets them in.
+A second member joins with the copied invite link. `/join` reads the code from the fragment, validates it in a POST body, and asks for username, password, and authenticator. On success the member lands on `/waiting` until an open member with the key grants access. Used, revoked, and expired codes show the existing invalid state.
 
-The M10 acceptance walk must cover this sequence on a clean instance: create the admin, create a channel, create an invite, have a second member join and receive a key, and round-trip a message. It also covers an upgrade and a backup/restore check against a second clean instance. Record the result; do not describe M10 as verified before that walk.
+The invite API remains the manual fallback: `POST /api/invites` with `{ "expiresInHours": 24 }` and a fresh `X-TOTP-Code` header returns the one-time code, and `DELETE /api/invites/:id` revokes an unused invite. The UI and the API both cap the duration at 24 hours, and neither sends email.
+
+The M11 acceptance walk must cover this sequence on a clean instance: create an invite of 1 to 24 hours from `/settings` with step-up, copy the one-time URL, confirm the list shows statuses without codes, revoke an unused invite, confirm `/join` is inactive when no invite exists, join with a valid link, and confirm expired, used, and revoked codes are rejected. It also confirms the 24 hour maximum, the absence of email, and tests for all of it. The M10 acceptance walk remains separately pending: admin, channel, invite, second member grant, message round trip, upgrade, backup, and CI scan. Record both; do not describe either milestone as verified before its walk.
 
 ## Upgrades
 
@@ -597,6 +601,12 @@ Before deploying an upgrade, verify the changelog or diff for a new migration. I
 | Seed refuses to run remotely | `--yes` was omitted | Use `pnpm seed -- --remote --yes` only on a database you can destroy |
 | Setup says "Setup already complete" | An account already exists | Use `/login`; bootstrap is single use |
 | Login says the code is wrong right after setup or join | The setup or join flow consumed that TOTP step | Wait for the next code and try again |
+| The Invites section does not appear in `/settings` | The signed-in account is a member, not an admin | Sign in as an admin; the section is hidden for members |
+| Invite creation rejects the duration | The value is not an integer from 1 to 24 | Use whole hours between 1 and 24; the default is 24 |
+| `/join` says "Joining is closed" | `GET /api/config` reports `joinEnabled:false`, so no unused, unrevoked, unexpired invite exists | Create an invite in `/settings` → **Invites** and share the one-time link |
+| An invite link says it is no longer valid | The code was used, revoked, or has expired (24 hours maximum) | Ask an admin to create a new invite; codes are single use |
+| The invite list shows no code or URL | Codes are shown once at creation and stored only as hashes | Create a new invite if the link was lost; old codes cannot be recovered |
+| A valid invite link shows the form even when the join page looked closed | The cached `joinEnabled` value was stale | This is expected; a valid code is validated server-side and still joins |
 | The waiting screen never clears | No open member with a server key is granting access | Ask an existing member to open the app |
 | The app asks to unlock after a reload | This device no longer holds the opened server key | Enter the password; TOTP is not needed while the session is valid |
 | GIF search stops working after some requests | A KLIPY test key is limited to 100 requests per hour | Request production access through the KLIPY Partner Panel, or use a production key |
@@ -641,7 +651,9 @@ The Worker enforces same-origin checks, method and content-type allowlists, body
 
 Document any rule you add. A rule that silently blocks `/api/*` looks like an app outage.
 
-## After M10
+## After M11
+
+M11 adds the admin invite screen and join gate. `/settings` has an **Invites** section visible only to admins: create with a duration in hours (integer 1–24, default 24) and a fresh 6-digit `X-TOTP-Code`, then copy the one-time `https://<origin>/join#<code>` URL. The list shows created and expiry times and an active, used, revoked, or expired status, without codes. An unused invite can be revoked. `POST /api/invites` takes `expiresInHours` (1–24, default 24), the old day constants are gone, and codes remain single-use, hash-only, and fragment-only. `GET /api/config` publishes `joinEnabled`, true while at least one active invite exists; `/join` shows an inactive card when it is false, while a valid code still joins even if the cached flag is stale. There is no email. Admin member management, admin settings, audit, avatar, and self-password-change UI remain out of scope. M11 verification is pending until typecheck, tests, build, and the deployed walk are recorded.
 
 M10 adds the self-hosting path: `pnpm run setup` provisions or reuses D1, both R2 buckets, and Pages; generates the ignored `wrangler.toml`; migrates; and uploads secrets through stdin. `pnpm run deploy` builds and deploys the Worker and Pages app. `pnpm check:repo` and CI scan for committed instance files, secret material, and hardcoded Cloudflare IDs. Capability flags hide GIFs and push cleanly when their keys are absent, branding comes from `SERVER_NAME` through `/api/config`, and the PWA manifest keeps a neutral `Bothy` fallback. The clean-instance acceptance walk and final verification remain pending, so treat M10 as in progress.
 
@@ -653,4 +665,4 @@ M7 remains the GIF path: search and trending go from the browser to `api.klipy.c
 
 M6 remains the encrypted attachment path: client-side downscaling and thumbnails, per-file XChaCha20-Poly1305 encryption, `POST /api/media` and `GET /api/media/:id` on R2, inline image/video rendering, over-cap handling, and the expired-media placeholder.
 
-The admin settings/invite/member UI, the audit UI, the avatar UI, and the self-password-change UI are still not implemented. The `/settings` screen is limited to read-only Profile details, per-device notifications, the local export, logout, and clear-device. GIFs remain the one exception to end-to-end attachment privacy: KLIPY sees member IPs and GIF requests, and GIF media is not stored by Bothy.
+The admin **Invites** UI exists in M11. The admin member management UI (promote, remove, reset), the admin settings and audit UI, the avatar UI, and the self-password-change UI are still not implemented. `/settings` carries read-only Profile details, per-device notifications, the Invites section for admins, the local export, logout, and clear-device. GIFs remain the one exception to end-to-end attachment privacy: KLIPY sees member IPs and GIF requests, and GIF media is not stored by Bothy.

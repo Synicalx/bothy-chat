@@ -11,6 +11,7 @@ export const publicConfigSchema = z
   .strictObject({
     serverName: z.string().min(1),
     setupRequired: z.boolean(),
+    joinEnabled: z.boolean(),
     gifEnabled: z.boolean(),
     gifProvider: z.literal(GIF_PROVIDER).optional(),
     gifClientKey: z.string().min(1).optional(),

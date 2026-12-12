@@ -1,8 +1,10 @@
 import type { ApiErrorResponse, PublicConfig } from '@bothy/shared';
 import { KEY_SUITE } from '@bothy/shared/config';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { RawEnv } from '../src/config';
+import { createInvite, seedAccount } from './auth/helpers';
+import { resetDatabase, TEST_DB } from './db/helpers';
 import {
   expectBaseHeaders,
   expectNoCors,
@@ -46,6 +48,7 @@ describe('GET /api/config', () => {
       setupRequired: true,
       gifEnabled: false,
       pushEnabled: false,
+      joinEnabled: false,
       selfPasswordChangeEnabled: false,
       keySuite: KEY_SUITE,
     });
@@ -176,12 +179,56 @@ describe('GET /api/config', () => {
     const body: unknown = JSON.parse(text);
     expect(Object.keys(body as object).sort()).toEqual([
       'gifEnabled',
+      'joinEnabled',
       'keySuite',
       'pushEnabled',
       'selfPasswordChangeEnabled',
       'serverName',
       'setupRequired',
     ]);
+  });
+});
+
+describe('GET /api/config joinEnabled', () => {
+  beforeEach(async () => {
+    await resetDatabase(TEST_DB);
+  });
+
+  it('is false when there is no active invite', async () => {
+    expect((await readConfig()).joinEnabled).toBe(false);
+  });
+
+  it('is true while an unused, unrevoked, unexpired invite exists', async () => {
+    await createInvite();
+    expect((await readConfig()).joinEnabled).toBe(true);
+  });
+
+  it('is false after the invite is used, revoked, or expired', async () => {
+    const now = new Date();
+    const states: ReadonlyArray<Parameters<typeof createInvite>[0]> = [
+      { usedBy: 1, usedAt: now.toISOString() },
+      { revokedAt: now.toISOString() },
+      { expiresAt: new Date(now.getTime() - 1_000).toISOString() },
+    ];
+
+    for (const options of states) {
+      await resetDatabase(TEST_DB);
+      await createInvite(options);
+      expect((await readConfig()).joinEnabled, JSON.stringify(options)).toBe(false);
+    }
+  });
+
+  it('never exposes invite codes, ids, or usernames', async () => {
+    const admin = await seedAccount({ username: 'admin', role: 'admin' });
+    const invite = await createInvite({ createdBy: admin.account.id });
+
+    const response = await requestApi('/api/config');
+    const text = await response.text();
+
+    expect((JSON.parse(text) as PublicConfig).joinEnabled).toBe(true);
+    expect(text).not.toContain(invite.code);
+    expect(text).not.toContain(invite.id);
+    expect(text).not.toContain(admin.account.username);
   });
 });
 

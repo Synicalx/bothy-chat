@@ -7,6 +7,7 @@ import { ApiClientError } from './transport';
 const validConfig: PublicConfig = {
   serverName: 'Example Chat',
   setupRequired: true,
+  joinEnabled: false,
   gifEnabled: false,
   pushEnabled: false,
   selfPasswordChangeEnabled: false,
@@ -36,6 +37,23 @@ describe('fetchPublicConfig', () => {
     fetchMock.mockResolvedValue(jsonResponse(validConfig));
 
     await expect(fetchPublicConfig()).resolves.toEqual(validConfig);
+  });
+
+  it('accepts joinEnabled while an invite is active', async () => {
+    const enabled: PublicConfig = { ...validConfig, joinEnabled: true };
+    fetchMock.mockResolvedValue(jsonResponse(enabled));
+
+    await expect(fetchPublicConfig()).resolves.toEqual(enabled);
+  });
+
+  it('rejects a configuration without joinEnabled', async () => {
+    const missing: Record<string, unknown> = { ...validConfig };
+    delete missing.joinEnabled;
+    fetchMock.mockResolvedValue(jsonResponse(missing));
+
+    await expect(fetchPublicConfig()).rejects.toMatchObject({
+      kind: 'invalid_response',
+    });
   });
 
   it('rejects unknown fields', async () => {

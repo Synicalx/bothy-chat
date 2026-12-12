@@ -197,7 +197,7 @@ describe('path and query validation', () => {
   it('rejects unknown fields and malformed queries', async () => {
     const bodies: ReadonlyArray<{ path: string; body: unknown }> = [
       { path: '/api/members/1', body: { role: 'admin', extra: true } },
-      { path: '/api/invites', body: { expiresInDays: 7, extra: true } },
+      { path: '/api/invites', body: { expiresInHours: 7, extra: true } },
       { path: '/api/invites/validate', body: { code: 'x', extra: true } },
       { path: '/api/reset/validate', body: { token: 'x', extra: true } },
       { path: '/api/reset', body: { token: 'x', extra: true } },

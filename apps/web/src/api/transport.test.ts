@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiClientError, deleteJson, postJson } from './transport';
+import {
+  ApiClientError,
+  deleteJson,
+  deleteNoBody,
+  postJson,
+} from './transport';
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -131,5 +136,42 @@ describe('deleteJson', () => {
     expect(headers['Content-Type']).toBe('application/json');
     expect(headers['X-Bothy']).toBe('1');
     expect(headers.Origin).toBeUndefined();
+  });
+});
+
+describe('deleteNoBody', () => {
+  it('sends a same-origin DELETE with no body or content type', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    await expect(
+      deleteNoBody('/api/invites/00000000-0000-4000-8000-000000000000'),
+    ).resolves.toBeUndefined();
+
+    const init = lastInit();
+    const headers = init.headers as Record<string, string>;
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      '/api/invites/00000000-0000-4000-8000-000000000000',
+    );
+    expect(init.method).toBe('DELETE');
+    expect(init.credentials).toBe('same-origin');
+    expect(init.body).toBeUndefined();
+    expect(headers['Content-Type']).toBeUndefined();
+    expect(headers.Accept).toBe('application/json');
+    expect(headers['X-Bothy']).toBe('1');
+    expect(headers.Origin).toBeUndefined();
+  });
+
+  it('maps an API error envelope to a generic client error', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { error: { code: 'not_found', message: 'internal winning detail' } },
+        404,
+      ),
+    );
+
+    await expect(deleteNoBody('/api/invites/missing')).rejects.toMatchObject({
+      kind: 'api',
+      code: 'not_found',
+    });
   });
 });

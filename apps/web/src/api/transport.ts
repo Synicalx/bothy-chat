@@ -105,6 +105,37 @@ export async function deleteJson(
 }
 
 /**
+ * DELETE variant for routes that take no request body (for example
+ * `/api/invites/:id`). It still sends the documented CSRF header and cookie,
+ * but no JSON content type or payload.
+ */
+export async function deleteNoBody(
+  path: string,
+  options: RequestOptions = {},
+): Promise<void> {
+  let response: Response;
+
+  try {
+    response = await fetch(path, {
+      method: 'DELETE',
+      headers: {
+        ...options.headers,
+        Accept: 'application/json',
+        'X-Bothy': '1',
+      },
+      credentials: 'same-origin',
+      signal: options.signal,
+    });
+  } catch {
+    throw new ApiClientError('network');
+  }
+
+  if (!response.ok) {
+    throw new ApiClientError('api', await readErrorCode(response));
+  }
+}
+
+/**
  * Upload raw ciphertext. Media upload is the only octet-stream route: the body
  * is already an encrypted `0x01` blob, so no JSON wrapper is created here.
  */

@@ -70,9 +70,9 @@ export const TOTP_WINDOW_STEPS = 1;
 /* Invites, resets, and audit retention                                       */
 /* -------------------------------------------------------------------------- */
 
-export const INVITE_TTL_DAYS = 7;
-export const INVITE_MIN_DAYS = 1;
-export const INVITE_MAX_DAYS = 30;
+export const INVITE_TTL_HOURS = 24;
+export const INVITE_MIN_HOURS = 1;
+export const INVITE_MAX_HOURS = 24;
 export const RESET_TOKEN_TTL_HOURS = 24;
 export const AUDIT_RETENTION_DAYS = 180;
 export const AUDIT_ENTRIES_DEFAULT = 100;

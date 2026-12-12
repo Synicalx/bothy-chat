@@ -103,6 +103,21 @@ export async function listInvites(
   );
 }
 
+/** True when at least one unused, unrevoked, unexpired invite exists. */
+export async function hasActiveInvites(
+  db: D1Database,
+  now: string,
+): Promise<boolean> {
+  const row = await queryOne<{ present: number }>(
+    db,
+    `SELECT 1 AS present FROM invites
+     WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+     LIMIT 1`,
+    [now],
+  );
+  return row !== null;
+}
+
 /** Unused, unrevoked, unexpired invites, newest first. */
 export async function listActiveInvites(
   db: D1Database,

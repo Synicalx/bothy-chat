@@ -18,6 +18,7 @@ function configFor(setupRequired: boolean): PublicConfig {
   return {
     serverName: 'Example Chat',
     setupRequired,
+    joinEnabled: false,
     gifEnabled: false,
     pushEnabled: false,
     selfPasswordChangeEnabled: false,

@@ -125,7 +125,7 @@ describe('POST /api/invites', () => {
     expect(await readJson(notAdmin)).toMatchObject({ error: { code: 'role_required' } });
   });
 
-  it('creates a seven day invite by default and stores only the hash', async () => {
+  it('creates a 24 hour invite by default and stores only the hash', async () => {
     const { seeded, cookie } = await adminSession();
     const before = Date.now();
 
@@ -142,8 +142,8 @@ describe('POST /api/invites', () => {
     expect(body.code.length).toBeGreaterThanOrEqual(40);
 
     const expiresMs = Date.parse(body.expiresAt);
-    expect(expiresMs - before).toBeGreaterThan(6.9 * 24 * 60 * 60 * 1_000);
-    expect(expiresMs - before).toBeLessThanOrEqual(7 * 24 * 60 * 60 * 1_000 + 5_000);
+    expect(expiresMs - before).toBeGreaterThan(23.9 * 60 * 60 * 1_000);
+    expect(expiresMs - before).toBeLessThanOrEqual(24 * 60 * 60 * 1_000 + 5_000);
 
     const row = await TEST_DB.prepare(
       'SELECT code_hash AS codeHash, created_by AS createdBy FROM invites WHERE id = ?',
@@ -170,38 +170,54 @@ describe('POST /api/invites', () => {
     expect(JSON.stringify(audit)).not.toContain(body.code);
   });
 
-  it('accepts 1 and 30 days and rejects values outside the range', async () => {
+  it('accepts 1 and 24 hours and rejects values outside the range', async () => {
     const { seeded, cookie } = await adminSession();
+
+    const oneHour = await jsonMutation(
+      '/api/invites',
+      { expiresInHours: 1 },
+      { cookie, code: await currentCode(seeded.secret) },
+    );
+    expect(oneHour.status).toBe(201);
+    const oneHourBody = await readJson<CreateInviteResponse>(oneHour);
+    expect(Date.parse(oneHourBody.expiresAt) - Date.now()).toBeGreaterThan(
+      59 * 60 * 1_000,
+    );
+    expect(Date.parse(oneHourBody.expiresAt) - Date.now()).toBeLessThanOrEqual(
+      60 * 60 * 1_000 + 5_000,
+    );
 
     const oneDay = await jsonMutation(
       '/api/invites',
-      { expiresInDays: 1 },
-      { cookie, code: await currentCode(seeded.secret) },
+      { expiresInHours: 24 },
+      {
+        cookie,
+        code: await currentCode(seeded.secret, Math.floor(Date.now() / 1_000) + 30),
+      },
     );
     expect(oneDay.status).toBe(201);
     const oneDayBody = await readJson<CreateInviteResponse>(oneDay);
+    expect(Date.parse(oneDayBody.expiresAt) - Date.now()).toBeGreaterThan(
+      23 * 60 * 60 * 1_000,
+    );
     expect(Date.parse(oneDayBody.expiresAt) - Date.now()).toBeLessThanOrEqual(
       24 * 60 * 60 * 1_000 + 5_000,
     );
 
-    const thirtyDays = await jsonMutation(
-      '/api/invites',
-      { expiresInDays: 30 },
-      { cookie, code: await currentCode(seeded.secret, Math.floor(Date.now() / 1_000) + 30) },
-    );
-    expect(thirtyDays.status).toBe(201);
-
-    for (const expiresInDays of [0, 31, 1.5, '7']) {
-      const response = await jsonMutation('/api/invites', { expiresInDays }, { cookie });
-      expect(response.status, String(expiresInDays)).toBe(400);
+    for (const expiresInHours of [0, 25, 1.5, '7']) {
+      const response = await jsonMutation('/api/invites', { expiresInHours }, { cookie });
+      expect(response.status, String(expiresInHours)).toBe(400);
     }
 
     const unknown = await jsonMutation(
       '/api/invites',
-      { expiresInDays: 7, code: 'leak' },
+      { expiresInHours: 7, code: 'leak' },
       { cookie },
     );
     expect(unknown.status).toBe(400);
+
+    const oldField = await jsonMutation('/api/invites', { expiresInDays: 7 }, { cookie });
+    expect(oldField.status).toBe(400);
   });
 });
 

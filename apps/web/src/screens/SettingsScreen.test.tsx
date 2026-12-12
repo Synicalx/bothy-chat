@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PublicConfig } from '@bothy/shared';
+import type { InviteSummary, PublicConfig } from '@bothy/shared';
+import { ApiClientError } from '../api/transport';
 
 import type { LocalExport } from '../export/export';
 import { PushClientError } from '../push/push';
@@ -18,7 +19,20 @@ const mocks = vi.hoisted(() => ({
   buildLocalExport: vi.fn(),
   downloadLocalExport: vi.fn(),
   clearLocalData: vi.fn(),
+  getInvites: vi.fn(),
+  createInvite: vi.fn(),
+  deleteInvite: vi.fn(),
 }));
+
+vi.mock('../api/endpoints', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api/endpoints')>();
+  return {
+    ...actual,
+    getInvites: mocks.getInvites,
+    createInvite: mocks.createInvite,
+    deleteInvite: mocks.deleteInvite,
+  };
+});
 
 vi.mock('../push/push', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../push/push')>();
@@ -94,6 +108,9 @@ beforeEach(() => {
   mocks.buildLocalExport.mockReset();
   mocks.downloadLocalExport.mockReset();
   mocks.clearLocalData.mockReset();
+  mocks.getInvites.mockReset();
+  mocks.createInvite.mockReset();
+  mocks.deleteInvite.mockReset();
 
   mocks.getPushSubscription.mockResolvedValue(null);
   mocks.subscribeToPush.mockResolvedValue(fakeSubscription());
@@ -104,7 +121,51 @@ beforeEach(() => {
   mocks.buildLocalExport.mockResolvedValue(fakeExport());
   mocks.downloadLocalExport.mockReturnValue(undefined);
   mocks.clearLocalData.mockResolvedValue(undefined);
+  mocks.getInvites.mockResolvedValue({ invites: [] });
+  mocks.createInvite.mockResolvedValue({
+    id: '00000000-0000-4000-8000-000000000010',
+    code: 'invite-code-once',
+    expiresAt: '2026-12-13T09:00:00Z',
+  });
+  mocks.deleteInvite.mockResolvedValue(undefined);
 });
+
+const ACTIVE_INVITE_ID = '00000000-0000-4000-8000-000000000001';
+const USED_INVITE_ID = '00000000-0000-4000-8000-000000000002';
+const REVOKED_INVITE_ID = '00000000-0000-4000-8000-000000000003';
+const EXPIRED_INVITE_ID = '00000000-0000-4000-8000-000000000004';
+const ONE_TIME_URL = `${window.location.origin}/join#invite-code-once`;
+
+function inviteFixture(
+  overrides: Partial<InviteSummary> & { readonly id: string },
+): InviteSummary {
+  return {
+    createdAt: '2026-12-12T09:00:00Z',
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    usedBy: null,
+    revokedAt: null,
+    ...overrides,
+  };
+}
+
+function inviteStatuses(): readonly InviteSummary[] {
+  return [
+    inviteFixture({ id: ACTIVE_INVITE_ID }),
+    inviteFixture({
+      id: USED_INVITE_ID,
+      usedBy: 2,
+      expiresAt: '2026-12-12T10:00:00Z',
+    }),
+    inviteFixture({
+      id: REVOKED_INVITE_ID,
+      revokedAt: '2026-12-12T10:30:00Z',
+    }),
+    inviteFixture({
+      id: EXPIRED_INVITE_ID,
+      expiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    }),
+  ];
+}
 
 describe('SettingsScreen account section', () => {
   it('shows the server, username, and role', () => {
@@ -129,6 +190,172 @@ describe('SettingsScreen account section', () => {
     await user.click(screen.getByRole('button', { name: 'Log out' }));
 
     expect(logout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SettingsScreen invites', () => {
+  it('shows the invites section only to admins', async () => {
+    renderSettings({
+      session: { account: { id: 8, username: 'sam', role: 'member' } },
+    });
+
+    expect(
+      screen.queryByRole('heading', { name: 'Invites' }),
+    ).not.toBeInTheDocument();
+    expect(mocks.getInvites).not.toHaveBeenCalled();
+  });
+
+  it('lists invites with created, expiry, and status without codes', async () => {
+    mocks.getInvites.mockResolvedValue({ invites: inviteStatuses() });
+    renderSettings();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Invites' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('Used')).toBeInTheDocument();
+    expect(screen.getByText('Revoked')).toBeInTheDocument();
+    expect(screen.getByText('Expired')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Created /)).toHaveLength(4);
+    expect(screen.getAllByText(/^Expires /)).toHaveLength(4);
+    expect(screen.queryByText(/invite-code-once/)).not.toBeInTheDocument();
+
+    const revokeButtons = screen.getAllByRole('button', {
+      name: /revoke invite created/i,
+    });
+    expect(revokeButtons).toHaveLength(1);
+  });
+
+  it('creates an invite with a duration in hours and a fresh code', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await screen.findByText('No invites yet.');
+    const hours = screen.getByLabelText('Duration (hours)');
+    expect(hours).toHaveValue(24);
+
+    await user.clear(hours);
+    await user.type(hours, '12');
+    await user.type(screen.getByLabelText('Authenticator code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Create invite' }));
+
+    await waitFor(() =>
+      expect(mocks.createInvite).toHaveBeenCalledWith(
+        { expiresInHours: 12 },
+        '123456',
+      ),
+    );
+    expect(await screen.findByText(ONE_TIME_URL)).toBeInTheDocument();
+    expect(
+      screen.getByText(/shown once and will not be shown again/i),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Authenticator code')).toHaveValue('');
+    await waitFor(() => expect(mocks.getInvites).toHaveBeenCalledTimes(2));
+  });
+
+  it('copies the one-time invite link', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    renderSettings();
+
+    await screen.findByText('No invites yet.');
+    await user.type(screen.getByLabelText('Authenticator code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Create invite' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+
+    expect(writeText).toHaveBeenCalledWith(ONE_TIME_URL);
+    expect(await screen.findByText('Link copied.')).toBeInTheDocument();
+  });
+
+  it('validates the duration and authenticator code before submitting', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await screen.findByText('No invites yet.');
+    const hours = screen.getByLabelText('Duration (hours)');
+    await user.clear(hours);
+    await user.type(hours, '25');
+    await user.type(screen.getByLabelText('Authenticator code'), '123');
+    await user.click(screen.getByRole('button', { name: 'Create invite' }));
+
+    expect(mocks.createInvite).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Enter a whole number from 1 to 24.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Enter the 6-digit code.')).toBeInTheDocument();
+  });
+
+  const createErrors = [
+    ['totp_required', 'Enter your authenticator code.'],
+    ['invalid_credentials', 'Code is incorrect.'],
+    ['rate_limited', 'Too many attempts. Try again shortly.'],
+    ['internal', 'Could not create the invite. Try again.'],
+  ] as const;
+
+  it.each(createErrors)('maps %s to a safe invite error', async (code, message) => {
+    const user = userEvent.setup();
+    mocks.createInvite.mockRejectedValueOnce(
+      new ApiClientError('api', code),
+    );
+    renderSettings();
+
+    await screen.findByText('No invites yet.');
+    await user.type(screen.getByLabelText('Authenticator code'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Create invite' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText(/invite-code-once/)).not.toBeInTheDocument();
+  });
+
+  it('revokes an unused invite and refreshes the list', async () => {
+    const user = userEvent.setup();
+    mocks.getInvites
+      .mockResolvedValueOnce({
+        invites: [inviteFixture({ id: ACTIVE_INVITE_ID })],
+      })
+      .mockResolvedValueOnce({
+        invites: [
+          inviteFixture({
+            id: ACTIVE_INVITE_ID,
+            revokedAt: new Date().toISOString(),
+          }),
+        ],
+      });
+    renderSettings();
+
+    await user.click(
+      await screen.findByRole('button', { name: /revoke invite created/i }),
+    );
+
+    expect(mocks.deleteInvite).toHaveBeenCalledWith(ACTIVE_INVITE_ID);
+    expect(await screen.findByText('Revoked')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /revoke invite created/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a safe error when revoking fails', async () => {
+    const user = userEvent.setup();
+    mocks.getInvites.mockResolvedValue({
+      invites: [inviteFixture({ id: ACTIVE_INVITE_ID })],
+    });
+    mocks.deleteInvite.mockRejectedValueOnce(
+      new ApiClientError('api', 'conflict'),
+    );
+    renderSettings();
+
+    await user.click(
+      await screen.findByRole('button', { name: /revoke invite created/i }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not revoke the invite. Try again.',
+    );
   });
 });
 

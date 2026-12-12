@@ -1,9 +1,9 @@
 import {
   AUDIT_ENTRIES_DEFAULT,
   AUDIT_ENTRIES_MAX,
-  INVITE_MAX_DAYS,
-  INVITE_MIN_DAYS,
-  INVITE_TTL_DAYS,
+  INVITE_MAX_HOURS,
+  INVITE_MIN_HOURS,
+  INVITE_TTL_HOURS,
   RATE_LIMITS,
   RESET_TOKEN_TTL_HOURS,
   type RateLimitPolicy,
@@ -118,11 +118,11 @@ export const memberRoleBody = z.strictObject({
 });
 
 export const createInviteBody = z.strictObject({
-  expiresInDays: z
+  expiresInHours: z
     .number()
     .int()
-    .min(INVITE_MIN_DAYS)
-    .max(INVITE_MAX_DAYS)
+    .min(INVITE_MIN_HOURS)
+    .max(INVITE_MAX_HOURS)
     .optional(),
 });
 
@@ -514,11 +514,11 @@ export async function postInvite(
     return stepUp.response;
   }
 
-  const days = body.expiresInDays ?? INVITE_TTL_DAYS;
+  const hours = body.expiresInHours ?? INVITE_TTL_HOURS;
   const id = crypto.randomUUID();
   const code = newToken();
   const createdAt = ctx.now.toISOString();
-  const expiresAt = isoAfterMs(ctx.now, days * 24 * 60 * 60 * 1_000);
+  const expiresAt = isoAfterMs(ctx.now, hours * 60 * 60 * 1_000);
 
   await createInvite(ctx.db, {
     id,

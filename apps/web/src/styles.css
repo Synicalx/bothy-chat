@@ -1597,6 +1597,128 @@ button:disabled {
   color: var(--danger);
 }
 
+.settings-invite-form {
+  margin-top: 1rem;
+}
+
+.settings-invite-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 1rem;
+}
+
+.settings-invite-form button[type="submit"] {
+  justify-self: start;
+}
+
+.settings-invite-heading {
+  margin: 1.5rem 0 0;
+  font-size: 1rem;
+}
+
+.invite-created {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border: 1px solid #2f5a72;
+  border-radius: 0.5rem;
+  background: #12222c;
+}
+
+.invite-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.invite-url {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--surface);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.invite-copy {
+  flex: none;
+  margin-top: 0;
+}
+
+.invite-list {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-raised);
+}
+
+.invite-row-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+  min-width: 0;
+}
+
+.invite-row-time {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.invite-status {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.invite-status-active {
+  border-color: #2f5a72;
+  background: #12222c;
+  color: var(--accent);
+}
+
+.invite-status-used,
+.invite-status-expired {
+  color: var(--muted);
+}
+
+.invite-status-revoked {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.invite-revoke {
+  flex: none;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.invite-revoke:hover {
+  color: #ffc9bf;
+}
+
 .install-banner {
   position: fixed;
   z-index: 15;
