@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { CreateChannelResponse } from '@bothy/shared';
 import {
   CHANNEL_NAME_MAX_LENGTH,

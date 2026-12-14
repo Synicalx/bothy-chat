@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 /**
  * A tiny history router. It has no dependency and works in the browser and in
  * jsdom: `navigate` drives `history` and dispatches a synthetic event, while

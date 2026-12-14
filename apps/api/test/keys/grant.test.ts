@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { GrantSealsResponse } from '@bothy/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 

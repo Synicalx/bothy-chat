@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { KeySuite } from '@bothy/shared/config';
 import { ROTATION_STATES, type RotationState } from '@bothy/shared';
 import { MEDIA_KINDS, type MediaKind } from '@bothy/shared';

@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 export { API_ERROR_CODES, MEDIA_KINDS, ROTATION_STATES } from './api';
 export type {
   ApiError,

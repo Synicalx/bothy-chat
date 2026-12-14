@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 /**
  * Small platform predicates shared by the push client, the install prompt, and
  * the settings screen. They never touch storage or the network.

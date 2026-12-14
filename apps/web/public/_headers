@@ -1,3 +1,4 @@
+# Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 # Cloudflare Pages response headers for the static app shell.
 #
 # The separately routed Worker owns /api/* on the deployed hostname and sets its

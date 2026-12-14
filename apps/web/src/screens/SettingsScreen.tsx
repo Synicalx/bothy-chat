@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { InviteSummary } from '@bothy/shared';
 import {

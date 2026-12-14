@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import {
   PUSH_ENDPOINT_MAX_LENGTH,
   PUSH_SUBSCRIPTIONS_MAX,

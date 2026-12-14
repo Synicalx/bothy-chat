@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { ReactElement } from 'react';
 import { render, type RenderResult } from '@testing-library/react';
 import { vi } from 'vitest';

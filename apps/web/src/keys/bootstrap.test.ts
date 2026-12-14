@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KEY_SUITE, MAX_SEALS_PER_REQUEST } from '@bothy/shared/config';
 

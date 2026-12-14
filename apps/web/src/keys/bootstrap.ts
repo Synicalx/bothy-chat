@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { RotateSeal } from '@bothy/shared';
 import { KEY_SUITE, MAX_SEALS_PER_REQUEST } from '@bothy/shared/config';
 

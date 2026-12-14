@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { VAPID_TOKEN_TTL_SECONDS } from '@bothy/shared/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

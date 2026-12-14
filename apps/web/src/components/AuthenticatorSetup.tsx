@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { useEffect, useMemo, useState } from 'react';
 import { buildOtpauthUri } from '@bothy/shared/crypto';
 import { TOTP_DIGITS } from '@bothy/shared/config';

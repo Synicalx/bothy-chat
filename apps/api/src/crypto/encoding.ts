@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 /**
  * Byte, base64, and hashing helpers used by the shared server crypto module.
  *

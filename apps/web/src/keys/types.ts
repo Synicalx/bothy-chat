@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { RotationState } from '@bothy/shared';
 
 /** One server key version held in the local cache. */

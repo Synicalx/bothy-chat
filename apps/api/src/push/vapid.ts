@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { PUSH_SEND_TIMEOUT_MS, VAPID_TOKEN_TTL_SECONDS } from '@bothy/shared/config';
 
 import type { AppConfig } from '../config';

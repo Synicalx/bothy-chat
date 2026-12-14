@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { queryOne, requireRow, runStatement } from './query';
 import type { CreateLoginPendingInput, LoginPendingRow } from './types';
 

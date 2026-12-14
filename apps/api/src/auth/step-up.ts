@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { RATE_LIMITS } from '@bothy/shared/config';
 
 import { decryptTotpSecret, verifyTotpCode } from '../crypto';

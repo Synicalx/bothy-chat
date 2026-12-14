@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 /**
  * Generate the ignored root `wrangler.toml` from `wrangler.example.toml`.
  *

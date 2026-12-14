@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { MAX_MESSAGE_CIPHERTEXT_BYTES } from '@bothy/shared/config';
 import { bytesToBase64, encryptBlob, utf8 } from '@bothy/shared/crypto';
 import {

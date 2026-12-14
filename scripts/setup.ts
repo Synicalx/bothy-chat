@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 /**
  * Bothy M10 setup: provision Cloudflare resources and generate wrangler.toml.
  *

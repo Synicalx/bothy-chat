@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { useEffect, useState } from 'react';
 import { POLL_INTERVAL_PENDING_KEY_MS, WAITING_ASK_MEMBER_MS } from '@bothy/shared/config';
 

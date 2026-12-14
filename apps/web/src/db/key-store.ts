@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { base64ToBytes, bytesToBase64 } from '@bothy/shared/crypto';
 
 import type { CachedServerKey, KeyCache } from '../keys/types';

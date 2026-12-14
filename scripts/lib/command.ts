@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 /**
  * Command execution for setup/deploy. Tests inject a `CommandRunner` that
  * records invocations and returns canned output; production uses spawnSync

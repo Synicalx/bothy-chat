@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { env } from 'cloudflare:test';
 
 import { hashToken, newToken } from '../../src/auth/tokens';

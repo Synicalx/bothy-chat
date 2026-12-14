@@ -2,6 +2,7 @@
   "name": "@bothy/api",
   "version": "0.0.0",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "description": "Bothy API Worker.",
   "scripts": {

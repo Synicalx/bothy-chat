@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import {
   ARGON2_ITERATIONS,
   ARGON2_MEMORY_KIB,

@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 export {
   BLOB_MIN_BYTES,
   BLOB_NONCE_BYTES,

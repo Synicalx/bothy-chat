@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { PASSWORD_MIN_LENGTH } from '@bothy/shared/config';
 
 import { TextField } from './Form';

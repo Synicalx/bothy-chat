@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { useEffect } from 'react';
 
 import { ChatScreen } from './screens/ChatScreen';

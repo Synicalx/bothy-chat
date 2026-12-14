@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { ChannelSummary } from '@bothy/shared';

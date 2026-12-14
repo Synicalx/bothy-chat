@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { SendMessageRequest, SendMessageResponse } from '@bothy/shared';
 import { MAX_MESSAGE_CIPHERTEXT_BYTES } from '@bothy/shared/config';
 import { beforeEach, describe, expect, it } from 'vitest';

@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { jsonError } from '../http';
 import type { AuthContext } from '../routes/auth';
 import { resolveSession, type AuthenticatedSession } from './session';

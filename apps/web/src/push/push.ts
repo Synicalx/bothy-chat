@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { deletePushSubscribe, postPushSubscribe } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
 import { isIos, isStandalone } from '../pwa/platform';

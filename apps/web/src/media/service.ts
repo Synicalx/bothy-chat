@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { MediaKind, MediaUploadResponse } from '@bothy/shared';
 import { bytesToBase64 } from '@bothy/shared/crypto';
 import type { EnvelopeMedia, EnvelopeThumb } from '@bothy/shared/envelope';

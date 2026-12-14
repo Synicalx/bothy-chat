@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { ReactNode, RefObject } from 'react';
 import type { EnvelopeGif, EnvelopeMedia } from '@bothy/shared/envelope';
 

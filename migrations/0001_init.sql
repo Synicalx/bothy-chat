@@ -1,3 +1,4 @@
+-- Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 -- Bothy initial schema. Forward-only: never edit an applied migration.
 -- All timestamps are ISO 8601 UTC strings. Key material and ciphertext are
 -- stored as text (base64) except message ciphertext, which is a BLOB.

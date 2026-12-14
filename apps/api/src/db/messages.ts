@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { PAGE_SIZE } from '@bothy/shared/config';
 
 import { queryAll, queryOne, requireRow } from './query';

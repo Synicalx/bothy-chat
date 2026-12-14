@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { z } from 'zod';
 
 import { GIF_MEDIA_HOSTS, GIF_PROVIDER, MAX_MESSAGE_CIPHERTEXT_BYTES } from './config';

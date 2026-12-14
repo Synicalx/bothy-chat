@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import type { MessageEnvelope } from '@bothy/shared/envelope';
 
 import type { StoredOutboxItem } from '../db/idb';

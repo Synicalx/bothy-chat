@@ -1,3 +1,4 @@
+// Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { ConfigError, getConfig, type RawEnv } from './config';
 import { internalError } from './http';
 import { runRetention } from './retention';
