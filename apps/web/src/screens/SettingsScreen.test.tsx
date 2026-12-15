@@ -822,6 +822,20 @@ describe('SettingsScreen notifications', () => {
     );
   });
 
+  it('reports a browser without a working push service', async () => {
+    mocks.getPushSubscription.mockRejectedValue(
+      new PushClientError('push_service_unavailable'),
+    );
+    renderSettings();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /enable UnifiedPush with a distributor/i,
+    );
+    expect(
+      screen.getByRole('switch', { name: 'Push notifications on this device' }),
+    ).toHaveAttribute('aria-checked', 'false');
+  });
+
   it('shows a safe error when permission is denied', async () => {
     const user = userEvent.setup();
     mocks.subscribeToPush.mockRejectedValue(

@@ -201,6 +201,26 @@ describe('getPushSubscription', () => {
 
     await expect(getPushSubscription()).resolves.toBeNull();
   });
+
+  it('reports an unavailable push service when reading the subscription fails', async () => {
+    stubPushSupport();
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        ready: Promise.resolve({
+          pushManager: {
+            getSubscription: async () => {
+              throw new DOMException('aborted', 'AbortError');
+            },
+          },
+        }),
+      },
+    });
+
+    await expect(getPushSubscription()).rejects.toMatchObject({
+      code: 'push_service_unavailable',
+    });
+  });
 });
 
 describe('subscribeToPush', () => {
@@ -258,14 +278,14 @@ describe('subscribeToPush', () => {
     expect(mocks.postPushSubscribe).not.toHaveBeenCalled();
   });
 
-  it('reports a push service abort specifically', async () => {
+  it('reports an unavailable push service specifically', async () => {
     stubPushSupport('granted');
     installServiceWorker(null, async () => {
       throw new DOMException('aborted', 'AbortError');
     });
 
     await expect(subscribeToPush(VAPID_KEY)).rejects.toMatchObject({
-      code: 'subscribe_aborted',
+      code: 'push_service_unavailable',
     });
   });
 

@@ -206,12 +206,13 @@ const PUSH_ERROR_TEXT: Readonly<Record<PushClientErrorCode, string>> = {
     'Notifications are blocked. Allow them in your browser settings, then try again.',
   subscribe_blocked:
     'The browser blocked the subscription. Allow notifications for this browser in Android settings, then try again.',
-  subscribe_aborted:
-    'The push service rejected the subscription. Check your connection and try again.',
+  push_service_unavailable:
+    'This browser has no working push service. On F-Droid Fennec, enable UnifiedPush with a distributor, or use Chrome or Play Store Firefox.',
   subscribe_stale:
     'An old push subscription is blocking this device. Turn notifications off and on again.',
   subscribe_failed:
     'Could not enable notifications on this device. Try again.',
+  read_failed: 'Could not read this device’s notification state.',
   server_failed: 'The server could not save this device. Try again.',
 };
 
@@ -309,10 +310,10 @@ export function SettingsScreen() {
           setPushState(subscription === null ? 'unsubscribed' : 'subscribed');
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (active) {
           setPushState('unsubscribed');
-          setPushError('Could not read this device’s notification state.');
+          setPushError(pushErrorText(error));
         }
       });
 

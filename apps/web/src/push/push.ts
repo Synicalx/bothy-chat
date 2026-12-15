@@ -8,10 +8,11 @@ export { isIos, isStandalone };
 export type PushClientErrorCode =
   | 'unsupported'
   | 'permission_denied'
+  | 'push_service_unavailable'
   | 'subscribe_blocked'
-  | 'subscribe_aborted'
   | 'subscribe_stale'
   | 'subscribe_failed'
+  | 'read_failed'
   | 'server_failed';
 
 /**
@@ -110,7 +111,7 @@ function subscribeFailure(error: unknown): PushClientError {
     case 'NotAllowedError':
       return new PushClientError('subscribe_blocked');
     case 'AbortError':
-      return new PushClientError('subscribe_aborted');
+      return new PushClientError('push_service_unavailable');
     case 'InvalidStateError':
       return new PushClientError('subscribe_stale');
     case 'NotSupportedError':
@@ -121,14 +122,31 @@ function subscribeFailure(error: unknown): PushClientError {
   }
 }
 
+/** Map a failed subscription read without overstating what went wrong. */
+function readFailure(error: unknown): PushClientError {
+  switch (errorName(error)) {
+    case 'AbortError':
+      return new PushClientError('push_service_unavailable');
+    case 'NotSupportedError':
+    case 'NotSupportedException':
+      return new PushClientError('unsupported');
+    default:
+      return new PushClientError('read_failed');
+  }
+}
+
 /** The current device subscription, or null when this device has none. */
 export async function getPushSubscription(): Promise<PushSubscription | null> {
   if (!isPushSupported()) {
     return null;
   }
 
-  const registration = await navigator.serviceWorker.ready;
-  return registration.pushManager.getSubscription();
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    return await registration.pushManager.getSubscription();
+  } catch (error) {
+    throw readFailure(error);
+  }
 }
 
 async function discardSubscription(subscription: PushSubscription): Promise<void> {
