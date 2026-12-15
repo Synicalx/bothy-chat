@@ -204,7 +204,14 @@ const PUSH_ERROR_TEXT: Readonly<Record<PushClientErrorCode, string>> = {
   unsupported: 'This browser does not support notifications.',
   permission_denied:
     'Notifications are blocked. Allow them in your browser settings, then try again.',
-  subscribe_failed: 'Could not enable notifications on this device. Try again.',
+  subscribe_blocked:
+    'The browser blocked the subscription. Allow notifications for this browser in Android settings, then try again.',
+  subscribe_aborted:
+    'The push service rejected the subscription. Check your connection and try again.',
+  subscribe_stale:
+    'An old push subscription is blocking this device. Turn notifications off and on again.',
+  subscribe_failed:
+    'Could not enable notifications on this device. Try again.',
   server_failed: 'The server could not save this device. Try again.',
 };
 

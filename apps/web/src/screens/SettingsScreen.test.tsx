@@ -840,6 +840,24 @@ describe('SettingsScreen notifications', () => {
     );
     expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
+  it('shows a specific message when the browser blocks the subscription', async () => {
+    const user = userEvent.setup();
+    mocks.subscribeToPush.mockRejectedValue(
+      new PushClientError('subscribe_blocked'),
+    );
+    renderSettings();
+
+    const toggle = screen.getByRole('switch', {
+      name: 'Push notifications on this device',
+    });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    await user.click(toggle);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /allow notifications for this browser in android settings/i,
+    );
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+  });
 });
 
 describe('SettingsScreen export', () => {

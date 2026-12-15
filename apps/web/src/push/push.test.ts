@@ -246,6 +246,48 @@ describe('subscribeToPush', () => {
     });
   });
 
+  it('reports a blocked browser subscription specifically', async () => {
+    stubPushSupport('granted');
+    installServiceWorker(null, async () => {
+      throw new DOMException('blocked', 'NotAllowedError');
+    });
+
+    await expect(subscribeToPush(VAPID_KEY)).rejects.toMatchObject({
+      code: 'subscribe_blocked',
+    });
+    expect(mocks.postPushSubscribe).not.toHaveBeenCalled();
+  });
+
+  it('reports a push service abort specifically', async () => {
+    stubPushSupport('granted');
+    installServiceWorker(null, async () => {
+      throw new DOMException('aborted', 'AbortError');
+    });
+
+    await expect(subscribeToPush(VAPID_KEY)).rejects.toMatchObject({
+      code: 'subscribe_aborted',
+    });
+  });
+
+  it('drops a stale subscription and retries with the current key', async () => {
+    stubPushSupport('granted');
+    const { subscription, unsubscribe } = makeSubscription();
+    let first = true;
+    const pushManager = installServiceWorker(subscription, async () => {
+      if (first) {
+        first = false;
+        throw new DOMException('stale', 'InvalidStateError');
+      }
+      return subscription;
+    });
+
+    await expect(subscribeToPush(VAPID_KEY)).resolves.toBe(subscription);
+    expect(pushManager.getSubscription).toHaveBeenCalledTimes(1);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(2);
+    expect(mocks.postPushSubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('drops the local subscription when the server rejects it', async () => {
     stubPushSupport('granted');
     const { subscription, unsubscribe } = makeSubscription();

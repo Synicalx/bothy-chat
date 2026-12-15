@@ -8,6 +8,9 @@ export { isIos, isStandalone };
 export type PushClientErrorCode =
   | 'unsupported'
   | 'permission_denied'
+  | 'subscribe_blocked'
+  | 'subscribe_aborted'
+  | 'subscribe_stale'
   | 'subscribe_failed'
   | 'server_failed';
 
@@ -88,6 +91,36 @@ function toBase64Url(value: ArrayBuffer): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/** Safe error name extraction; browser DOMExceptions are not always Errors. */
+function errorName(error: unknown): string {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    typeof (error as { readonly name?: unknown }).name === 'string'
+  ) {
+    return (error as { readonly name: string }).name;
+  }
+  return '';
+}
+
+/** Map a browser subscription rejection to a safe, specific client code. */
+function subscribeFailure(error: unknown): PushClientError {
+  switch (errorName(error)) {
+    case 'NotAllowedError':
+      return new PushClientError('subscribe_blocked');
+    case 'AbortError':
+      return new PushClientError('subscribe_aborted');
+    case 'InvalidStateError':
+      return new PushClientError('subscribe_stale');
+    case 'NotSupportedError':
+    case 'NotSupportedException':
+      return new PushClientError('unsupported');
+    default:
+      return new PushClientError('subscribe_failed');
+  }
+}
+
 /** The current device subscription, or null when this device has none. */
 export async function getPushSubscription(): Promise<PushSubscription | null> {
   if (!isPushSupported()) {
@@ -136,15 +169,37 @@ export async function subscribeToPush(publicKey: string): Promise<PushSubscripti
 
   const applicationServerKey = decodeVapidPublicKey(publicKey);
 
-  let subscription: PushSubscription;
+  let registration: ServiceWorkerRegistration;
   try {
-    const registration = await navigator.serviceWorker.ready;
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey,
-    });
+    registration = await navigator.serviceWorker.ready;
   } catch {
     throw new PushClientError('subscribe_failed');
+  }
+
+  const options: PushSubscriptionOptionsInit = {
+    userVisibleOnly: true,
+    applicationServerKey,
+  };
+
+  let subscription: PushSubscription;
+  try {
+    subscription = await registration.pushManager.subscribe(options);
+  } catch (error) {
+    if (errorName(error) === 'InvalidStateError') {
+      // A subscription created with a previous VAPID key blocks a new one.
+      // Drop it and retry once with the current key.
+      try {
+        const existing = await registration.pushManager.getSubscription();
+        if (existing !== null) {
+          await existing.unsubscribe();
+        }
+        subscription = await registration.pushManager.subscribe(options);
+      } catch (retryError) {
+        throw subscribeFailure(retryError);
+      }
+    } else {
+      throw subscribeFailure(error);
+    }
   }
 
   const p256dh = subscription.getKey('p256dh');
