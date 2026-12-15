@@ -1168,6 +1168,7 @@ button:disabled {
 }
 
 .composer-row {
+  --composer-control-height: 2.75rem;
   display: flex;
   align-items: flex-end;
   gap: 0.5rem;
@@ -1177,7 +1178,7 @@ button:disabled {
 .composer-input {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 2.75rem;
+  min-height: var(--composer-control-height);
   max-height: 9rem;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
@@ -1202,14 +1203,27 @@ button:disabled {
 
 .composer-send {
   flex: none;
+  height: var(--composer-control-height);
+  min-height: var(--composer-control-height);
   margin-top: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   white-space: nowrap;
 }
 
 .composer-attach {
   flex: none;
-  min-height: 2.75rem;
+  height: var(--composer-control-height);
+  min-height: var(--composer-control-height);
   margin-top: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border-color: var(--border);
   background: transparent;
   color: var(--text);
@@ -1230,9 +1244,16 @@ button:disabled {
 
 .composer-gif {
   flex: none;
-  min-height: 2.75rem;
+  height: var(--composer-control-height);
+  min-height: var(--composer-control-height);
   margin-top: 0;
-  padding: 0.65rem 0.8rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 0.8rem;
+  padding-left: 0.8rem;
   border-color: var(--border);
   background: transparent;
   color: var(--text);
