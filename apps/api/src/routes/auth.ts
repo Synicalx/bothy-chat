@@ -7,6 +7,7 @@ import {
 import type { z } from 'zod';
 
 import {
+  bumpConfigVersion,
   consumeLoginPending,
   createAccount,
   createLoginPending,
@@ -318,6 +319,10 @@ export async function postRegister(
     await runStatement(ctx.db, 'DELETE FROM accounts WHERE id = ?', [account.id]);
     return inviteInvalid();
   }
+
+  // A new account changes the member list. Bump the shared marker so every
+  // open client refetches members instead of keeping a stale roster.
+  await bumpConfigVersion(ctx.db);
 
   return jsonResponse(
     { id: account.id, username: account.username, role: account.role },

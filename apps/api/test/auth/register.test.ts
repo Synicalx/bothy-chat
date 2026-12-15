@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { decryptTotpSecret } from '../../src/crypto';
+import { getConfigVersion } from '../../src/db';
 import { resetDatabase } from '../db/helpers';
 import {
   createInvite,
@@ -56,6 +57,7 @@ describe('POST /api/register', () => {
       .first<{ usedBy: number | null; usedAt: string | null }>();
     expect(used?.usedBy).toBe(body.id);
     expect(used?.usedAt).toBeTruthy();
+    expect(await getConfigVersion(TEST_DB)).toBe(1);
   });
 
   it('refuses reused, revoked, expired, and unknown invites', async () => {

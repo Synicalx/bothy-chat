@@ -32,7 +32,8 @@ import { Drawer, MenuButton } from '../components/Drawer';
 import { InstallPrompt } from '../components/InstallPrompt';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { sortChannelsForSidebar } from '../components/ChannelList';
-import { idbKeyStore, setCachedAccountId } from '../db/key-store';
+import { prepareAccountCache } from '../db/account-cache';
+import { idbKeyStore } from '../db/key-store';
 import type {
   StoredChannel,
   StoredMember,
@@ -179,7 +180,7 @@ export function ChatScreen() {
         setPhase('checking');
 
         try {
-          await setCachedAccountId(account.id);
+          await prepareAccountCache(account.id);
           status = await keyService.hydrate(keyMaterial.privateKeyBundle);
 
           if (status.serverKeyVersion === 0 && account.role === 'admin') {

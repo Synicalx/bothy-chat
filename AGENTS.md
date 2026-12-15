@@ -114,6 +114,12 @@ wrangler.toml             Generated/local, git ignored
 - The audit page is read-only and newest first, with a debounced search over actor, raw action, and target across retained rows. It caps at `AUDIT_ENTRIES_MAX` (200) and must never render invite/reset codes, URLs, tokens, keys, IPs, or message content.
 - M13 does not add admin server-settings UI, avatar upload, or self-password-change UI.
 
+## Local cache and member roster
+
+- IndexedDB is shared per browser, not per account. Before a session with a different account starts, clear messages, channels, members, outbox, media, read state, and cached keys, then bind the new account id. Never let one account read another account's cached plaintext. Logging out without clearing intentionally preserves the same account's cache for faster re-login.
+- Any change to the account roster must bump the server config version so open clients refetch `/api/members`. Registration is a roster change; do not omit the bump.
+- Keep the member list authoritative from `/api/members`; never render a stale cached roster as if it were current.
+
 ## Security headers and disclosure
 
 - Every Worker and Pages response sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin`, alongside HSTS, CSP, `Permissions-Policy`, `nosniff`, `Referrer-Policy`, and frame denial.

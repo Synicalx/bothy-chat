@@ -15,10 +15,10 @@ import * as endpointsApi from '../api/endpoints';
 import type { PublicAccount } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
 import { LoadingScreen } from '../components/LoadingScreen';
+import { prepareAccountCache } from '../db/account-cache';
 import {
   clearKeyCache,
   idbKeyStore,
-  setCachedAccountId,
 } from '../db/key-store';
 import { bootstrapFirstKey } from '../keys/bootstrap';
 import { openPrivateKeyBundle } from '../keys/material';
@@ -156,6 +156,13 @@ export function AppProvider({ children }: { readonly children: ReactNode }) {
           return;
         }
 
+        if (account !== null) {
+          await prepareAccountCache(account.id);
+          if (!active) {
+            return;
+          }
+        }
+
         setConfig(loadedConfig);
         setSetupRequired(setupRequired);
         setSession(account === null ? null : { account });
@@ -186,8 +193,8 @@ export function AppProvider({ children }: { readonly children: ReactNode }) {
       keys: KeysResponse,
       wrappingKey: Uint8Array,
     ): Promise<void> => {
-      // The cache needs the account id before any seal can be opened.
-      await setCachedAccountId(account.id);
+      // The cache is bound to this account before any seal can be opened.
+      await prepareAccountCache(account.id);
 
       const privateKeyBundle = await openPrivateKeyBundle(
         wrappingKey,
@@ -206,7 +213,6 @@ export function AppProvider({ children }: { readonly children: ReactNode }) {
       } catch (error) {
         if (error instanceof KeyServiceError && error.code === 'account_unknown') {
           try {
-            await setCachedAccountId(account.id);
             status = await keyService.hydrate(privateKeyBundle);
           } catch (retryError) {
             setKeyMaterial({ wrappingKey: null, privateKeyBundle: null });

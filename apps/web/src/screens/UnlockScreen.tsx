@@ -6,7 +6,7 @@ import { ApiClientError } from '../api/transport';
 import { AuthCard } from '../components/AuthCard';
 import { FormError, TextField } from '../components/Form';
 import { LoadingScreen } from '../components/LoadingScreen';
-import { setCachedAccountId } from '../db/key-store';
+import { prepareAccountCache } from '../db/account-cache';
 import { deriveLoginMaterial, openPrivateKeyBundle } from '../keys/material';
 import { navigate } from '../router';
 import { useApp } from '../state/app';
@@ -80,7 +80,7 @@ export function UnlockScreen() {
       const keys = await getKeys();
 
       // The key service reads the cached account id for seal AAD.
-      await setCachedAccountId(account.id);
+      await prepareAccountCache(account.id);
       const privateKeyBundle = await openPrivateKeyBundle(
         wrappingKey,
         keys.encPrivateKey,

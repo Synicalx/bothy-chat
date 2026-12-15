@@ -60,6 +60,7 @@ Your browser encrypts messages and uploaded files before they leave the device. 
 - D1 stores accounts, channels, sessions, ciphertext, and push subscriptions.
 - R2 stores encrypted media blobs.
 - The PWA and service worker cache only the static app shell. They never cache API responses, ciphertext, or decrypted content.
+- Local history is bound to the signed-in account. Signing into a different account on the same browser clears the local message/member cache before chat opens; logging out preserves it only for the same account.
 - Push is an empty wake-up signal. No message content is sent through the push service.
 - GIFs are the one exception. The browser calls KLIPY directly for search and media, so KLIPY sees the member's IP and GIF requests. GIF media is not stored by Bothy and is not end-to-end encrypted.
 
