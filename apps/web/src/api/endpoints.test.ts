@@ -5,8 +5,11 @@ import { bytesToBase64, encodeBase32 } from '@bothy/shared/crypto';
 import {
   EndpointValidationError,
   createInvite,
+  createMemberReset,
   deleteInvite,
+  deleteMember,
   deletePushSubscribe,
+  getAudit,
   getInvites,
   getKeys,
   getKeysPending,
@@ -16,6 +19,7 @@ import {
   getSetupStatus,
   getSync,
   grantKeys,
+  patchMemberRole,
   postInviteValidate,
   postLoginPassword,
   postLoginTotp,
@@ -326,6 +330,147 @@ describe('member and key endpoints', () => {
     await expect(
       rotateKeys(1, 3, [{ accountId: 1, sealedKey: SEALED_KEY }]),
     ).rejects.toBeInstanceOf(EndpointValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('admin member and audit endpoints', () => {
+  it('changes a role with a PATCH and a TOTP header', async () => {
+    fetchMock.mockResolvedValue(noContent());
+
+    await expect(patchMemberRole(2, 'admin', '123456')).resolves.toBeUndefined();
+
+    const { path, init } = lastCall();
+    const headers = init.headers as Record<string, string>;
+    expect(path).toBe('/api/members/2');
+    expect(init.method).toBe('PATCH');
+    expect(headers['X-TOTP-Code']).toBe('123456');
+    expect(headers['X-Bothy']).toBe('1');
+    expect(bodyOf(init)).toEqual({ role: 'admin' });
+  });
+
+  it('rejects an unknown role before fetching', async () => {
+    await expect(
+      patchMemberRole(
+        2,
+        'owner' as unknown as Parameters<typeof patchMemberRole>[1],
+        '123456',
+      ),
+    ).rejects.toBeInstanceOf(EndpointValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('disables a member with a bodyless DELETE and a TOTP header', async () => {
+    fetchMock.mockResolvedValue(noContent());
+
+    await expect(deleteMember(3, '654321')).resolves.toBeUndefined();
+
+    const { path, init } = lastCall();
+    const headers = init.headers as Record<string, string>;
+    expect(path).toBe('/api/members/3');
+    expect(init.method).toBe('DELETE');
+    expect(init.body).toBeUndefined();
+    expect(headers['X-TOTP-Code']).toBe('654321');
+    expect(headers['X-Bothy']).toBe('1');
+  });
+
+  it('creates a reset link with an empty body', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          url: 'https://chat.example.test/reset#reset-token-once',
+          expiresAt: '2026-12-16T09:00:00Z',
+        },
+        201,
+      ),
+    );
+
+    await expect(createMemberReset(2, '123456')).resolves.toEqual({
+      url: 'https://chat.example.test/reset#reset-token-once',
+      expiresAt: '2026-12-16T09:00:00Z',
+    });
+
+    const { path, init } = lastCall();
+    const headers = init.headers as Record<string, string>;
+    expect(path).toBe('/api/members/2/reset');
+    expect(init.method).toBe('POST');
+    expect(headers['X-TOTP-Code']).toBe('123456');
+    expect(bodyOf(init)).toEqual({});
+  });
+
+  it('rejects a malformed reset response', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { url: 'https://chat.example.test/reset#token', expiresAt: '2026-12-16T09:00:00Z', token: 'x' },
+        201,
+      ),
+    );
+
+    await expect(createMemberReset(2, '123456')).rejects.toMatchObject({
+      kind: 'invalid_response',
+    });
+  });
+
+  it('parses the audit trail newest first without extra fields', async () => {
+    const entries = [
+      {
+        id: 9,
+        actor: 'alex',
+        action: 'member.role',
+        target: 'sam',
+        createdAt: '2026-12-15T09:00:00Z',
+      },
+      {
+        id: 8,
+        actor: 'alex',
+        action: 'channel.create',
+        target: null,
+        createdAt: '2026-12-15T08:00:00Z',
+      },
+    ];
+    fetchMock.mockResolvedValue(jsonResponse({ entries }));
+
+    await expect(getAudit()).resolves.toEqual({ entries });
+    expect(lastCall().path).toBe('/api/audit?limit=100');
+  });
+
+  it('rejects an audit entry with an unexpected field', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        entries: [
+          {
+            id: 9,
+            actor: 'alex',
+            action: 'member.role',
+            target: 'sam',
+            createdAt: '2026-12-15T09:00:00Z',
+            totpCode: '123456',
+          },
+        ],
+      }),
+    );
+
+    await expect(getAudit()).rejects.toMatchObject({ kind: 'invalid_response' });
+  });
+
+  it('rejects malformed member ids, codes, and audit limits before fetching', async () => {
+    await expect(patchMemberRole(0, 'admin', '123456')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(deleteMember(1.5, '123456')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(createMemberReset(-1, '123456')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(patchMemberRole(2, 'admin', '12345')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(deleteMember(2, 'abcdef')).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(getAudit(0)).rejects.toBeInstanceOf(EndpointValidationError);
+    await expect(getAudit(201)).rejects.toBeInstanceOf(EndpointValidationError);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

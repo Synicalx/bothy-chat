@@ -33,6 +33,8 @@ import {
 } from './transport';
 import type { RequestOptions } from './transport';
 import {
+  auditLimitInput,
+  auditResponse,
   channelIdInput,
   channelsResponse,
   createChannelInput,
@@ -55,6 +57,9 @@ import {
   mediaIdInput,
   mediaKindInput,
   mediaUploadResponse,
+  memberIdInput,
+  memberResetResponse,
+  memberRoleInput,
   membersResponse,
   patchChannelInput,
   pushSubscribeInput,
@@ -81,11 +86,22 @@ import {
 } from './schemas';
 import type {
   AccountMaterial,
+  AccountRole,
+  AuditResponse,
+  MemberResetResponse,
   MemberSummary,
   PublicAccount,
 } from './schemas';
 
-export type { AccountMaterial, MemberSummary, PublicAccount } from './schemas';
+export type {
+  AccountMaterial,
+  AccountRole,
+  AuditEntry,
+  AuditResponse,
+  MemberResetResponse,
+  MemberSummary,
+  PublicAccount,
+} from './schemas';
 
 /**
  * Invalid caller-supplied input. Thrown before any fetch, so a malformed salt
@@ -221,6 +237,56 @@ export async function getSession(): Promise<{ account: PublicAccount }> {
 
 export async function getMembers(): Promise<{ members: MemberSummary[] }> {
   return getParsed('/api/members', membersResponse);
+}
+
+/** Changes one member's role. Admin step-up requires a fresh authenticator code. */
+export async function patchMemberRole(
+  id: number,
+  role: AccountRole,
+  totpCode: string,
+): Promise<void> {
+  const memberId = parseInput(memberIdInput, id);
+  const body = parseInput(memberRoleInput, { role });
+  const code = parseInput(totpCodeInput, totpCode);
+  await patchJson(`/api/members/${memberId}`, body, {
+    headers: { 'X-TOTP-Code': code },
+  });
+}
+
+/** Disables one member's account. The route takes no request body. */
+export async function deleteMember(
+  id: number,
+  totpCode: string,
+): Promise<void> {
+  const memberId = parseInput(memberIdInput, id);
+  const code = parseInput(totpCodeInput, totpCode);
+  await deleteNoBody(`/api/members/${memberId}`, {
+    headers: { 'X-TOTP-Code': code },
+  });
+}
+
+/**
+ * Creates a one-time password-reset link for a member. The URL is returned
+ * once by the server and must never be stored or logged by the client.
+ */
+export async function createMemberReset(
+  id: number,
+  totpCode: string,
+): Promise<MemberResetResponse> {
+  const memberId = parseInput(memberIdInput, id);
+  const code = parseInput(totpCodeInput, totpCode);
+  const payload = await postJson(
+    `/api/members/${memberId}/reset`,
+    {},
+    { headers: { 'X-TOTP-Code': code } },
+  );
+  return parseResponse(memberResetResponse, payload);
+}
+
+/** Reads the admin audit trail, newest first. It contains no codes or links. */
+export async function getAudit(limit = 100): Promise<AuditResponse> {
+  const validLimit = parseInput(auditLimitInput, limit);
+  return getParsed(`/api/audit?limit=${validLimit}`, auditResponse);
 }
 
 /* -------------------------------------------------------------------------- */

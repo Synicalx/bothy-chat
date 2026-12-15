@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InviteSummary, PublicConfig } from '@bothy/shared';
+import type { AuditEntry, MemberSummary } from '../api/schemas';
 import { ApiClientError } from '../api/transport';
 
 import type { LocalExport } from '../export/export';
@@ -23,6 +24,11 @@ const mocks = vi.hoisted(() => ({
   getInvites: vi.fn(),
   createInvite: vi.fn(),
   deleteInvite: vi.fn(),
+  getMembers: vi.fn(),
+  patchMemberRole: vi.fn(),
+  deleteMember: vi.fn(),
+  createMemberReset: vi.fn(),
+  getAudit: vi.fn(),
 }));
 
 vi.mock('../api/endpoints', async (importOriginal) => {
@@ -32,6 +38,11 @@ vi.mock('../api/endpoints', async (importOriginal) => {
     getInvites: mocks.getInvites,
     createInvite: mocks.createInvite,
     deleteInvite: mocks.deleteInvite,
+    getMembers: mocks.getMembers,
+    patchMemberRole: mocks.patchMemberRole,
+    deleteMember: mocks.deleteMember,
+    createMemberReset: mocks.createMemberReset,
+    getAudit: mocks.getAudit,
   };
 });
 
@@ -112,6 +123,11 @@ beforeEach(() => {
   mocks.getInvites.mockReset();
   mocks.createInvite.mockReset();
   mocks.deleteInvite.mockReset();
+  mocks.getMembers.mockReset();
+  mocks.patchMemberRole.mockReset();
+  mocks.deleteMember.mockReset();
+  mocks.createMemberReset.mockReset();
+  mocks.getAudit.mockReset();
 
   mocks.getPushSubscription.mockResolvedValue(null);
   mocks.subscribeToPush.mockResolvedValue(fakeSubscription());
@@ -129,6 +145,14 @@ beforeEach(() => {
     expiresAt: '2026-12-13T09:00:00Z',
   });
   mocks.deleteInvite.mockResolvedValue(undefined);
+  mocks.getMembers.mockResolvedValue({ members: [] });
+  mocks.patchMemberRole.mockResolvedValue(undefined);
+  mocks.deleteMember.mockResolvedValue(undefined);
+  mocks.createMemberReset.mockResolvedValue({
+    url: `${window.location.origin}/reset#reset-token-once`,
+    expiresAt: '2026-12-16T09:00:00Z',
+  });
+  mocks.getAudit.mockResolvedValue({ entries: [] });
 });
 
 const ACTIVE_INVITE_ID = '00000000-0000-4000-8000-000000000001';
@@ -166,6 +190,59 @@ function inviteStatuses(): readonly InviteSummary[] {
       expiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
     }),
   ];
+}
+
+const SELF_ID = 7;
+const ADMIN_ID = 4;
+const MEMBER_ID = 2;
+const DISABLED_ID = 3;
+const RESET_URL = `${window.location.origin}/reset#reset-token-once`;
+
+function memberFixture(
+  overrides: Partial<MemberSummary> & { readonly id: number },
+): MemberSummary {
+  return {
+    username: 'sam',
+    role: 'member',
+    avatarMediaId: null,
+    status: 'active',
+    ...overrides,
+  };
+}
+
+/** Deliberately unordered: the section sorts admins first, then username. */
+function memberRoster(): readonly MemberSummary[] {
+  return [
+    memberFixture({ id: MEMBER_ID, username: 'sam', role: 'member' }),
+    memberFixture({ id: SELF_ID, username: 'alex', role: 'admin' }),
+    memberFixture({
+      id: DISABLED_ID,
+      username: 'rob',
+      role: 'member',
+      status: 'disabled',
+    }),
+    memberFixture({ id: ADMIN_ID, username: 'ada', role: 'admin' }),
+  ];
+}
+
+function auditFixture(
+  overrides: Partial<AuditEntry> & { readonly id: number },
+): AuditEntry {
+  return {
+    actor: 'alex',
+    action: 'member.role',
+    target: 'sam',
+    createdAt: '2026-12-15T09:00:00Z',
+    ...overrides,
+  };
+}
+
+function itemAt(items: readonly HTMLElement[], index: number): HTMLElement {
+  const item = items[index];
+  if (item === undefined) {
+    throw new Error(`Missing list item at index ${index}`);
+  }
+  return item;
 }
 
 describe('SettingsScreen account section', () => {
@@ -357,6 +434,351 @@ describe('SettingsScreen invites', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Could not revoke the invite. Try again.',
     );
+  });
+});
+
+describe('SettingsScreen members', () => {
+  it('shows Members and Audit log only to admins', async () => {
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Members' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Audit log' }),
+    ).toBeInTheDocument();
+    expect(mocks.getMembers).toHaveBeenCalledTimes(1);
+    expect(mocks.getAudit).toHaveBeenCalledWith(100);
+  });
+
+  it('hides member management and the audit log from members', () => {
+    renderSettings({
+      session: { account: { id: 8, username: 'sam', role: 'member' } },
+    });
+
+    expect(
+      screen.queryByRole('heading', { name: 'Members' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Audit log' }),
+    ).not.toBeInTheDocument();
+    expect(mocks.getMembers).not.toHaveBeenCalled();
+    expect(mocks.getAudit).not.toHaveBeenCalled();
+  });
+
+  it('sorts admins first and tags self, admin, and removed rows', async () => {
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    const list = await screen.findByRole('list', { name: 'Members' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(within(itemAt(rows, 0)).getByText('ada')).toBeInTheDocument();
+    expect(within(itemAt(rows, 1)).getByText('alex')).toBeInTheDocument();
+    expect(within(itemAt(rows, 2)).getByText('rob')).toBeInTheDocument();
+    expect(within(itemAt(rows, 3)).getByText('sam')).toBeInTheDocument();
+    expect(within(list).getAllByText('admin')).toHaveLength(2);
+    expect(within(list).getByText('you')).toBeInTheDocument();
+    expect(within(list).getByText('removed')).toBeInTheDocument();
+  });
+
+  it('offers actions on active other members only', async () => {
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    expect(
+      await screen.findByRole('button', { name: 'Promote sam' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Reset password for sam' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove sam' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Demote ada' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Demote alex' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /rob/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('promotes a member with a fresh authenticator code and refreshes', async () => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Promote sam' }));
+    const dialog = screen.getByRole('dialog', { name: 'Promote sam?' });
+    const code = within(dialog).getByLabelText('Authenticator code');
+    expect(code).toHaveFocus();
+    expect(within(dialog).getByText(/grants admin access/i)).toBeInTheDocument();
+
+    await user.type(code, '123456');
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+
+    await waitFor(() =>
+      expect(mocks.patchMemberRole).toHaveBeenCalledWith(
+        MEMBER_ID,
+        'admin',
+        '123456',
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(mocks.getMembers).toHaveBeenCalledTimes(2));
+    expect(mocks.getAudit).toHaveBeenCalledTimes(2);
+  });
+
+  it('demotes an admin with a fresh authenticator code', async () => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Demote ada' }));
+    const dialog = screen.getByRole('dialog', { name: 'Demote ada?' });
+    expect(within(dialog).getByText(/removes admin access/i)).toBeInTheDocument();
+
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '654321',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Demote' }));
+
+    await waitFor(() =>
+      expect(mocks.patchMemberRole).toHaveBeenCalledWith(
+        ADMIN_ID,
+        'member',
+        '654321',
+      ),
+    );
+  });
+
+  it('creates a one-time reset link, shows it once, and copies it', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    expect(screen.queryByText(RESET_URL)).not.toBeInTheDocument();
+    await user.click(
+      await screen.findByRole('button', { name: 'Reset password for sam' }),
+    );
+    const dialog = screen.getByRole('dialog', {
+      name: "Reset sam's password?",
+    });
+    expect(within(dialog).getByText(/one-time link/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/remove it instead/i)).toBeInTheDocument();
+
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '123456',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Create reset link' }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.createMemberReset).toHaveBeenCalledWith(MEMBER_ID, '123456'),
+    );
+    expect(await screen.findByText(RESET_URL)).toBeInTheDocument();
+    expect(
+      screen.getByText(/shown once and will not be shown again/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/It expires/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(writeText).toHaveBeenCalledWith(RESET_URL);
+    expect(await screen.findByText('Link copied.')).toBeInTheDocument();
+  });
+
+  it('removes a member with the exact warning and a danger confirm', async () => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Remove sam' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove sam?' });
+    expect(
+      within(dialog).getByText(
+        'They keep the messages they already have. New messages will no longer be readable to them.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/sessions and push subscriptions end immediately/i),
+    ).toBeInTheDocument();
+
+    const confirm = within(dialog).getByRole('button', { name: 'Remove' });
+    expect(confirm).toHaveClass('button-danger');
+
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '123456',
+    );
+    await user.click(confirm);
+
+    await waitFor(() =>
+      expect(mocks.deleteMember).toHaveBeenCalledWith(MEMBER_ID, '123456'),
+    );
+  });
+
+  it('does not call an endpoint with a malformed authenticator code', async () => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Promote sam' }));
+    const dialog = screen.getByRole('dialog', { name: 'Promote sam?' });
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '123',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+
+    expect(mocks.patchMemberRole).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByText('Enter the 6-digit code.'),
+    ).toBeInTheDocument();
+    expect(dialog).toBeInTheDocument();
+  });
+
+  const memberErrors = [
+    ['totp_required', 'Enter your authenticator code.'],
+    ['invalid_credentials', 'Code is incorrect.'],
+    ['rate_limited', 'Too many attempts. Try again shortly.'],
+    ['last_admin', "You can't remove or demote the final admin."],
+    ['bad_request', "You can't do that to your own account."],
+    ['not_found', 'That member no longer exists.'],
+  ] as const;
+
+  it.each(memberErrors)('maps %s to a safe member error', async (code, message) => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    mocks.patchMemberRole.mockRejectedValueOnce(
+      new ApiClientError('api', code),
+    );
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Promote sam' }));
+    const dialog = screen.getByRole('dialog', { name: 'Promote sam?' });
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '123456',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(
+      screen.getByRole('dialog', { name: 'Promote sam?' }),
+    ).toBeInTheDocument();
+  });
+
+  it('refreshes the member list when the target no longer exists', async () => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    mocks.patchMemberRole.mockRejectedValueOnce(
+      new ApiClientError('api', 'not_found'),
+    );
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Promote sam' }));
+    const dialog = screen.getByRole('dialog', { name: 'Promote sam?' });
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '123456',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'That member no longer exists.',
+    );
+    await waitFor(() => expect(mocks.getMembers).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows a safe message on a network failure', async () => {
+    const user = userEvent.setup();
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    mocks.deleteMember.mockRejectedValueOnce(new ApiClientError('network'));
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Remove sam' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove sam?' });
+    await user.type(
+      within(dialog).getByLabelText('Authenticator code'),
+      '123456',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not remove the member. Try again.',
+    );
+  });
+
+  it('renders the audit log newest first with human labels and no secrets', async () => {
+    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
+    mocks.getAudit.mockResolvedValue({
+      entries: [
+        auditFixture({ id: 9, action: 'member.role', target: 'sam' }),
+        auditFixture({
+          id: 8,
+          action: 'channel.create',
+          target: null,
+          actor: 'ada',
+        }),
+        auditFixture({ id: 7, action: 'custom.action', target: 'invite' }),
+      ],
+    });
+    renderSettings();
+
+    const list = await screen.findByRole('list', { name: 'Audit log' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(within(itemAt(rows, 0)).getByText('Changed role')).toBeInTheDocument();
+    expect(within(itemAt(rows, 0)).getByText('alex')).toBeInTheDocument();
+    expect(within(itemAt(rows, 0)).getByText('sam')).toBeInTheDocument();
+    expect(within(itemAt(rows, 1)).getByText('Created channel')).toBeInTheDocument();
+    expect(within(itemAt(rows, 2)).getByText('custom.action')).toBeInTheDocument();
+    expect(list.querySelectorAll('time')).toHaveLength(3);
+    expect(screen.queryByText(/reset-token-once/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/123456/)).not.toBeInTheDocument();
+  });
+
+  it('shows empty member and audit states', async () => {
+    renderSettings();
+
+    expect(await screen.findByText('No members yet.')).toBeInTheDocument();
+    expect(await screen.findByText('No admin actions yet.')).toBeInTheDocument();
+  });
+
+  it('shows safe load errors for members and the audit log', async () => {
+    mocks.getMembers.mockRejectedValueOnce(new ApiClientError('network'));
+    mocks.getAudit.mockRejectedValueOnce(new ApiClientError('network'));
+    renderSettings();
+
+    expect(
+      await screen.findByText('Could not load members. Try again.'),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Could not load the audit log. Try again.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows loading states while members and audit load', () => {
+    mocks.getMembers.mockReturnValue(new Promise<never>(() => undefined));
+    mocks.getAudit.mockReturnValue(new Promise<never>(() => undefined));
+    renderSettings();
+
+    expect(screen.getByText('Loading members…')).toBeInTheDocument();
+    expect(screen.getByText('Loading audit log…')).toBeInTheDocument();
   });
 });
 

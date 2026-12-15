@@ -545,6 +545,19 @@ describe('ChannelShell admin controls', () => {
       screen.queryByRole('button', { name: 'Create a channel' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Manage' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows a Manage link to settings for admins', () => {
+    window.history.replaceState(null, '', '/channels/1');
+    renderShell();
+
+    expect(screen.getByRole('link', { name: 'Manage' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
   });
 });
 

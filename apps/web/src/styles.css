@@ -1462,6 +1462,26 @@ button:disabled {
   outline-offset: 2px;
 }
 
+.sidebar-manage-link {
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.3rem;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+}
+
+.sidebar-manage-link:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.sidebar-manage-link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .settings-card {
   width: min(100%, 40rem);
 }
@@ -1729,6 +1749,137 @@ button:disabled {
 
 .invite-revoke:hover {
   color: #ffc9bf;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Settings member management and audit log                                   */
+/* -------------------------------------------------------------------------- */
+
+.settings-member-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-raised);
+}
+
+.settings-member-row-disabled {
+  opacity: 0.55;
+}
+
+.settings-member-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.settings-member-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.settings-member-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.settings-member-action {
+  min-height: 1.9rem;
+  margin-top: 0;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.settings-member-remove {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.settings-member-remove:hover {
+  border-color: #ffc9bf;
+  background: rgba(255, 180, 168, 0.08);
+  color: #ffc9bf;
+}
+
+.settings-member-removed {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.settings-reset-created {
+  margin-top: 1.25rem;
+}
+
+.member-dialog-body {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.member-dialog-body p {
+  margin: 0;
+}
+
+.member-dialog-form {
+  margin-top: 1rem;
+}
+
+.audit-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.7rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface-raised);
+}
+
+.audit-action {
+  font-weight: 600;
+}
+
+.audit-actor {
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.audit-target {
+  color: var(--text);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.audit-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .install-banner {

@@ -74,6 +74,11 @@ export function ChannelSidebar({
       <section className="sidebar-members" aria-label="Members">
         <div className="sidebar-section-header">
           <h2>Members</h2>
+          {isAdmin && (
+            <AppLink href="/settings" className="sidebar-manage-link">
+              Manage
+            </AppLink>
+          )}
         </div>
         <MemberList members={members} currentAccountId={currentAccountId} />
       </section>

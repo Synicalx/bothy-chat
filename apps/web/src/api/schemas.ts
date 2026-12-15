@@ -16,6 +16,7 @@ import type {
 } from '@bothy/shared';
 import { MEDIA_KINDS, ROTATION_STATES } from '@bothy/shared';
 import {
+  AUDIT_ENTRIES_MAX,
   CHANNEL_NAME_MAX_LENGTH,
   CHANNEL_NAME_MIN_LENGTH,
   CHANNEL_TOPIC_MAX_LENGTH,
@@ -87,6 +88,25 @@ export interface MemberSummary {
   readonly role: AccountRole;
   readonly avatarMediaId: string | null;
   readonly status: MemberStatus;
+}
+
+/** The one-time link an admin hands to a member who needs a new password. */
+export interface MemberResetResponse {
+  readonly url: string;
+  readonly expiresAt: string;
+}
+
+/** One admin audit row. It never carries codes, tokens, URLs, or request data. */
+export interface AuditEntry {
+  readonly id: number;
+  readonly actor: string;
+  readonly action: string;
+  readonly target: string | null;
+  readonly createdAt: string;
+}
+
+export interface AuditResponse {
+  readonly entries: AuditEntry[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -391,6 +411,22 @@ export const patchChannelInput = z
   });
 
 /* -------------------------------------------------------------------------- */
+/* Member and audit requests                                                  */
+/* -------------------------------------------------------------------------- */
+
+export const memberIdInput = safePositive;
+
+export const memberRoleInput = z.strictObject({
+  role: accountRoleSchema,
+});
+
+export const auditLimitInput = z
+  .number()
+  .int()
+  .min(1)
+  .max(AUDIT_ENTRIES_MAX);
+
+/* -------------------------------------------------------------------------- */
 /* Response schemas                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -476,6 +512,23 @@ const memberSummaryResponse = z.strictObject({
 export const membersResponse = z.strictObject({
   members: z.array(memberSummaryResponse),
 }) satisfies z.ZodType<{ readonly members: readonly MemberSummary[] }>;
+
+export const memberResetResponse = z.strictObject({
+  url: z.string().min(1),
+  expiresAt: z.string().min(1),
+}) satisfies z.ZodType<MemberResetResponse>;
+
+export const auditEntryResponse = z.strictObject({
+  id: safePositive,
+  actor: z.string(),
+  action: z.string().min(1),
+  target: z.string().nullable(),
+  createdAt: z.string().min(1),
+}) satisfies z.ZodType<AuditEntry>;
+
+export const auditResponse = z.strictObject({
+  entries: z.array(auditEntryResponse),
+}) satisfies z.ZodType<AuditResponse>;
 
 export const channelSummaryResponse = z.strictObject({
   id: safePositive,

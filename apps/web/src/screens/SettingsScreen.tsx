@@ -8,10 +8,21 @@ import {
   TOTP_DIGITS,
 } from '@bothy/shared/config';
 
-import { createInvite, deleteInvite, getInvites } from '../api/endpoints';
+import {
+  createInvite,
+  createMemberReset,
+  deleteInvite,
+  deleteMember,
+  getAudit,
+  getInvites,
+  getMembers,
+  patchMemberRole,
+} from '../api/endpoints';
+import type { AccountRole, AuditEntry, MemberSummary } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
 import { AppLink } from '../components/AppLink';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Dialog } from '../components/Drawer';
 import { TextField } from '../components/Form';
 import { clearLocalData } from '../db/clear';
 import { buildLocalExport, downloadLocalExport } from '../export/export';
@@ -30,6 +41,23 @@ import { totpCodeError } from './validation';
 
 type PushState = 'checking' | 'subscribed' | 'unsubscribed';
 type SettingsDialog = 'export' | 'clear' | null;
+
+type MemberDialogKind = 'role' | 'reset' | 'remove';
+
+type MemberDialogState =
+  | {
+      readonly kind: 'role';
+      readonly member: MemberSummary;
+      readonly nextRole: AccountRole;
+    }
+  | { readonly kind: 'reset'; readonly member: MemberSummary }
+  | { readonly kind: 'remove'; readonly member: MemberSummary };
+
+interface ResetLinkState {
+  readonly url: string;
+  readonly expiresAt: string;
+  readonly username: string;
+}
 
 type InviteStatus = 'active' | 'used' | 'revoked' | 'expired';
 
@@ -95,6 +123,102 @@ function inviteRevokeErrorText(error: unknown): string {
 
 function createInviteUrl(code: string): string {
   return `${window.location.origin}/join#${code}`;
+}
+
+const MEMBER_LOAD_ERROR_TEXT = 'Could not load members. Try again.';
+const AUDIT_LOAD_ERROR_TEXT = 'Could not load the audit log. Try again.';
+const MEMBER_TOTP_MISSING_TEXT = 'Enter your authenticator code.';
+const MEMBER_TOTP_INVALID_TEXT = 'Code is incorrect.';
+const MEMBER_RATE_LIMITED_TEXT = 'Too many attempts. Try again shortly.';
+const MEMBER_LAST_ADMIN_TEXT = "You can't remove or demote the final admin.";
+const MEMBER_SELF_TEXT = "You can't do that to your own account.";
+const MEMBER_GONE_TEXT = 'That member no longer exists.';
+
+const MEMBER_FALLBACK_TEXT: Readonly<Record<MemberDialogKind, string>> = {
+  role: 'Could not change the role. Try again.',
+  reset: 'Could not create the reset link. Try again.',
+  remove: 'Could not remove the member. Try again.',
+};
+
+function memberActionErrorText(error: unknown, kind: MemberDialogKind): string {
+  if (error instanceof ApiClientError) {
+    if (error.code === 'totp_required') {
+      return MEMBER_TOTP_MISSING_TEXT;
+    }
+    if (error.code === 'invalid_credentials') {
+      return MEMBER_TOTP_INVALID_TEXT;
+    }
+    if (error.code === 'rate_limited') {
+      return MEMBER_RATE_LIMITED_TEXT;
+    }
+    if (error.code === 'last_admin') {
+      return MEMBER_LAST_ADMIN_TEXT;
+    }
+    if (error.code === 'bad_request') {
+      return MEMBER_SELF_TEXT;
+    }
+    if (error.code === 'not_found') {
+      return MEMBER_GONE_TEXT;
+    }
+  }
+  return MEMBER_FALLBACK_TEXT[kind];
+}
+
+function memberDialogTitle(action: MemberDialogState): string {
+  const name = action.member.username;
+  if (action.kind === 'role') {
+    return action.nextRole === 'admin' ? `Promote ${name}?` : `Demote ${name}?`;
+  }
+  if (action.kind === 'reset') {
+    return `Reset ${name}'s password?`;
+  }
+  return `Remove ${name}?`;
+}
+
+function memberConfirmLabel(action: MemberDialogState): string {
+  if (action.kind === 'role') {
+    return action.nextRole === 'admin' ? 'Promote' : 'Demote';
+  }
+  if (action.kind === 'reset') {
+    return 'Create reset link';
+  }
+  return 'Remove';
+}
+
+function memberBusyLabel(action: MemberDialogState): string {
+  if (action.kind === 'role') {
+    return action.nextRole === 'admin' ? 'Promoting…' : 'Demoting…';
+  }
+  if (action.kind === 'reset') {
+    return 'Creating link…';
+  }
+  return 'Removing…';
+}
+
+function byMemberDisplayOrder(left: MemberSummary, right: MemberSummary): number {
+  if (left.role !== right.role) {
+    return left.role === 'admin' ? -1 : 1;
+  }
+  return left.username.localeCompare(right.username);
+}
+
+const AUDIT_ACTION_LABEL: Readonly<Record<string, string>> = {
+  'channel.create': 'Created channel',
+  'channel.patch': 'Updated channel',
+  'invite.create': 'Created invite',
+  'invite.revoke': 'Revoked invite',
+  'member.remove': 'Removed member',
+  'member.reset': 'Created reset link',
+  'member.role': 'Changed role',
+};
+
+function auditActionLabel(action: string): string {
+  return AUDIT_ACTION_LABEL[action] ?? action;
+}
+
+/** Placeholder for an audit row whose account no longer exists. */
+function auditActor(actor: string): string {
+  return actor === '' ? 'Unknown admin' : actor;
 }
 
 const PUSH_ERROR_TEXT: Readonly<Record<PushClientErrorCode, string>> = {
@@ -167,6 +291,20 @@ export function SettingsScreen() {
   const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
 
+  const [members, setMembers] = useState<readonly MemberSummary[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [auditEntries, setAuditEntries] = useState<readonly AuditEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
+  const [memberDialog, setMemberDialog] = useState<MemberDialogState | null>(null);
+  const [memberCode, setMemberCode] = useState('');
+  const [memberFieldError, setMemberFieldError] = useState<string | null>(null);
+  const [memberError, setMemberError] = useState<string | null>(null);
+  const [memberBusy, setMemberBusy] = useState(false);
+  const [resetLink, setResetLink] = useState<ResetLinkState | null>(null);
+  const [resetCopyStatus, setResetCopyStatus] = useState<string | null>(null);
+
   const pushPublicKey =
     config.pushEnabled && config.vapidPublicKey !== undefined
       ? config.vapidPublicKey
@@ -221,6 +359,46 @@ export function SettingsScreen() {
     void loadInvites();
     return undefined;
   }, [isAdmin, loadInvites]);
+
+  const loadMembers = useCallback(async (): Promise<void> => {
+    setMembersLoading(true);
+    try {
+      const result = await getMembers();
+      setMembers(result.members);
+      setMembersError(null);
+    } catch {
+      setMembersError(MEMBER_LOAD_ERROR_TEXT);
+    } finally {
+      setMembersLoading(false);
+    }
+  }, []);
+
+  const loadAudit = useCallback(async (): Promise<void> => {
+    setAuditLoading(true);
+    try {
+      const result = await getAudit(100);
+      setAuditEntries(result.entries);
+      setAuditError(null);
+    } catch {
+      setAuditError(AUDIT_LOAD_ERROR_TEXT);
+    } finally {
+      setAuditLoading(false);
+    }
+  }, []);
+
+  const refreshAdminData = useCallback(async (): Promise<void> => {
+    await Promise.all([loadMembers(), loadAudit()]);
+  }, [loadAudit, loadMembers]);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return undefined;
+    }
+
+    void loadMembers();
+    void loadAudit();
+    return undefined;
+  }, [isAdmin, loadAudit, loadMembers]);
 
   const handleToggle = useCallback(async (): Promise<void> => {
     if (pushPublicKey === null || pushBusy) {
@@ -427,10 +605,96 @@ export function SettingsScreen() {
     [loadInvites, revokingInviteId],
   );
 
+  const openMemberDialog = useCallback((action: MemberDialogState): void => {
+    setMemberDialog(action);
+    setMemberCode('');
+    setMemberFieldError(null);
+    setMemberError(null);
+  }, []);
+
+  const closeMemberDialog = useCallback((): void => {
+    if (memberBusy) {
+      return;
+    }
+    setMemberDialog(null);
+    setMemberCode('');
+    setMemberFieldError(null);
+    setMemberError(null);
+  }, [memberBusy]);
+
+  const handleMemberConfirm = useCallback(async (): Promise<void> => {
+    const action = memberDialog;
+    if (action === null || memberBusy) {
+      return;
+    }
+
+    const codeError = totpCodeError(memberCode);
+    setMemberFieldError(codeError);
+    setMemberError(null);
+    if (codeError !== null) {
+      return;
+    }
+
+    setMemberBusy(true);
+    try {
+      if (action.kind === 'role') {
+        await patchMemberRole(action.member.id, action.nextRole, memberCode);
+      } else if (action.kind === 'reset') {
+        const created = await createMemberReset(action.member.id, memberCode);
+        setResetLink({
+          url: created.url,
+          expiresAt: created.expiresAt,
+          username: action.member.username,
+        });
+        setResetCopyStatus(null);
+      } else {
+        await deleteMember(action.member.id, memberCode);
+        if (resetLink?.username === action.member.username) {
+          setResetLink(null);
+          setResetCopyStatus(null);
+        }
+      }
+
+      setMemberDialog(null);
+      setMemberCode('');
+      setMemberFieldError(null);
+      setMemberError(null);
+      await refreshAdminData();
+    } catch (error) {
+      setMemberError(memberActionErrorText(error, action.kind));
+      if (error instanceof ApiClientError && error.code === 'not_found') {
+        await refreshAdminData();
+      }
+    } finally {
+      setMemberBusy(false);
+    }
+  }, [
+    memberBusy,
+    memberCode,
+    memberDialog,
+    refreshAdminData,
+    resetLink,
+  ]);
+
+  const handleCopyResetUrl = useCallback(async (): Promise<void> => {
+    if (resetLink === null) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(resetLink.url);
+      setResetCopyStatus('Link copied.');
+    } catch {
+      setResetCopyStatus('Could not copy. Select the link and copy it manually.');
+    }
+  }, [resetLink]);
+
   if (session === null) {
     return null;
   }
 
+  const currentAccountId = session.account.id;
+  const orderedMembers = [...members].sort(byMemberDisplayOrder);
   const subscribed = pushState === 'subscribed';
   const toggleDisabled = pushBusy || pushState === 'checking';
 
@@ -469,6 +733,156 @@ export function SettingsScreen() {
           {logoutBusy ? 'Logging out…' : 'Log out'}
         </button>
       </section>
+
+      {isAdmin && (
+        <section
+          id="settings-members"
+          className="settings-section"
+          aria-labelledby="settings-members-title"
+        >
+          <h2 id="settings-members-title">Members</h2>
+          <p className="settings-description">
+            Member changes require a fresh authenticator code.
+          </p>
+
+          {resetLink !== null && (
+            <div className="invite-created settings-reset-created">
+              <p className="settings-toggle-title">
+                Password reset link for {resetLink.username}
+              </p>
+              <p className="settings-note">
+                Copy this link now. It is shown once and will not be shown again.
+                It expires {formatWhen(resetLink.expiresAt)}.
+              </p>
+              <div className="invite-url-row">
+                <code className="invite-url">{resetLink.url}</code>
+                <button
+                  type="button"
+                  className="button-secondary invite-copy"
+                  onClick={() => void handleCopyResetUrl()}
+                >
+                  Copy link
+                </button>
+              </div>
+              {resetCopyStatus !== null && (
+                <p className="settings-toggle-status" role="status">
+                  {resetCopyStatus}
+                </p>
+              )}
+              <p className="settings-note">
+                Share it privately with {resetLink.username}. They choose a new
+                password and authenticator. Their message history returns once a
+                member grants them keys. Do not share this link publicly.
+              </p>
+            </div>
+          )}
+
+          {membersLoading ? (
+            <p className="settings-note" role="status">
+              Loading members…
+            </p>
+          ) : membersError !== null ? (
+            <p className="settings-error" role="alert">
+              {membersError}
+            </p>
+          ) : orderedMembers.length === 0 ? (
+            <p className="settings-note">No members yet.</p>
+          ) : (
+            <ul className="settings-member-list" aria-label="Members">
+              {orderedMembers.map((member) => {
+                const disabled = member.status === 'disabled';
+                const isSelf = member.id === currentAccountId;
+                const canManage = !disabled && !isSelf;
+                return (
+                  <li
+                    key={member.id}
+                    className={`settings-member-row${
+                      disabled ? ' settings-member-row-disabled' : ''
+                    }`}
+                  >
+                    <div className="settings-member-main">
+                      <span className="settings-member-name">
+                        {member.username}
+                      </span>
+                      {member.role === 'admin' && (
+                        <span className="member-tag">admin</span>
+                      )}
+                      {isSelf && (
+                        <span className="member-tag member-you">you</span>
+                      )}
+                      {disabled && (
+                        <span className="member-tag settings-member-removed">
+                          removed
+                        </span>
+                      )}
+                    </div>
+                    {canManage && (
+                      <div className="settings-member-actions">
+                        {member.role === 'member' ? (
+                          <button
+                            type="button"
+                            className="button-secondary settings-member-action"
+                            aria-label={`Promote ${member.username}`}
+                            onClick={() =>
+                              openMemberDialog({
+                                kind: 'role',
+                                member,
+                                nextRole: 'admin',
+                              })
+                            }
+                          >
+                            Promote
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="button-secondary settings-member-action"
+                            aria-label={`Demote ${member.username}`}
+                            onClick={() =>
+                              openMemberDialog({
+                                kind: 'role',
+                                member,
+                                nextRole: 'member',
+                              })
+                            }
+                          >
+                            Demote
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="button-secondary settings-member-action"
+                          aria-label={`Reset password for ${member.username}`}
+                          onClick={() =>
+                            openMemberDialog({ kind: 'reset', member })
+                          }
+                        >
+                          Reset password
+                        </button>
+                        <button
+                          type="button"
+                          className="button-secondary settings-member-action settings-member-remove"
+                          aria-label={`Remove ${member.username}`}
+                          onClick={() =>
+                            openMemberDialog({ kind: 'remove', member })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <p className="settings-note">
+            Removed members keep their account name. Their sessions and push
+            subscriptions end immediately.
+          </p>
+        </section>
+      )}
 
       {isAdmin && (
         <section
@@ -616,6 +1030,48 @@ export function SettingsScreen() {
         </section>
       )}
 
+      {isAdmin && (
+        <section
+          className="settings-section"
+          aria-labelledby="settings-audit-title"
+        >
+          <h2 id="settings-audit-title">Audit log</h2>
+          <p className="settings-description">
+            Recent admin actions, newest first. Codes, reset links, and keys are
+            never shown here.
+          </p>
+
+          {auditLoading ? (
+            <p className="settings-note" role="status">
+              Loading audit log…
+            </p>
+          ) : auditError !== null ? (
+            <p className="settings-error" role="alert">
+              {auditError}
+            </p>
+          ) : auditEntries.length === 0 ? (
+            <p className="settings-note">No admin actions yet.</p>
+          ) : (
+            <ol className="audit-list" aria-label="Audit log">
+              {auditEntries.map((entry) => (
+                <li className="audit-row" key={entry.id}>
+                  <span className="audit-action">
+                    {auditActionLabel(entry.action)}
+                  </span>
+                  <span className="audit-actor">{auditActor(entry.actor)}</span>
+                  {entry.target !== null && entry.target !== '' && (
+                    <span className="audit-target">{entry.target}</span>
+                  )}
+                  <time className="audit-time" dateTime={entry.createdAt}>
+                    {formatWhen(entry.createdAt)}
+                  </time>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
+
       {pushPublicKey !== null && (
         <section
           className="settings-section"
@@ -708,6 +1164,104 @@ export function SettingsScreen() {
           Log out and clear this device
         </button>
       </section>
+
+      {memberDialog !== null && (
+        <Dialog
+          title={memberDialogTitle(memberDialog)}
+          onClose={memberBusy ? () => undefined : closeMemberDialog}
+          initialFocusSelector="#member-totp-code"
+          className="member-dialog"
+        >
+          <div className="member-dialog-body">
+            {memberDialog.kind === 'role' &&
+              (memberDialog.nextRole === 'admin' ? (
+                <p>
+                  This grants admin access. They can manage channels, invites,
+                  and other members.
+                </p>
+              ) : (
+                <p>
+                  This removes admin access. They will no longer manage
+                  channels, invites, or other members.
+                </p>
+              ))}
+            {memberDialog.kind === 'reset' && (
+              <>
+                <p>
+                  This creates a one-time link that expires after 24 hours.
+                  They choose a new password and authenticator.
+                </p>
+                <p>
+                  Their message history returns once a member grants them keys.
+                  If this account may be compromised, remove it instead.
+                </p>
+              </>
+            )}
+            {memberDialog.kind === 'remove' && (
+              <>
+                <p>
+                  They keep the messages they already have. New messages will no
+                  longer be readable to them.
+                </p>
+                <p>
+                  Their sessions and push subscriptions end immediately.
+                </p>
+              </>
+            )}
+          </div>
+
+          <div className="form member-dialog-form">
+            <TextField
+              id="member-totp-code"
+              label="Authenticator code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]*"
+              maxLength={TOTP_DIGITS}
+              value={memberCode}
+              onChange={(event) =>
+                setMemberCode(
+                  event.target.value.replace(/\D/g, '').slice(0, TOTP_DIGITS),
+                )
+              }
+              hint={`A fresh ${TOTP_DIGITS}-digit code is required.`}
+              error={memberFieldError}
+              disabled={memberBusy}
+              required
+            />
+          </div>
+
+          {memberError !== null && (
+            <p className="settings-error" role="alert">
+              {memberError}
+            </p>
+          )}
+
+          <div className="form-actions confirm-dialog-actions">
+            <button
+              type="button"
+              className={
+                memberDialog.kind === 'remove' ? 'button-danger' : undefined
+              }
+              onClick={() => void handleMemberConfirm()}
+              disabled={memberBusy}
+            >
+              {memberBusy
+                ? memberBusyLabel(memberDialog)
+                : memberConfirmLabel(memberDialog)}
+            </button>
+            <button
+              type="button"
+              className="button-secondary"
+              onClick={closeMemberDialog}
+              disabled={memberBusy}
+            >
+              Cancel
+            </button>
+          </div>
+        </Dialog>
+      )}
 
       {dialog === 'export' && (
         <ConfirmDialog
