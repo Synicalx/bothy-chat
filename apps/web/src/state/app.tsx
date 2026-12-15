@@ -89,7 +89,7 @@ function isUnauthorized(error: unknown): boolean {
 function BootLoading() {
   return (
     <section className="card boot-card" role="status" aria-live="polite">
-      <p className="loading-text">Loading server configuration…</p>
+      <p className="loading-text">Loading</p>
     </section>
   );
 }

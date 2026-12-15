@@ -101,9 +101,7 @@ describe('App routing guards', () => {
 
     render(<App />);
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      /loading server configuration/i,
-    );
+    expect(screen.getByRole('status')).toHaveTextContent(/^loading$/i);
   });
 
   it('sends a fresh instance to setup', async () => {
