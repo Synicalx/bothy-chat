@@ -393,12 +393,12 @@ export function Composer({
         />
         <button
           type="button"
-          className="composer-attach"
+          className={coarse ? 'composer-attach composer-attach-icon' : 'composer-attach'}
           aria-label="Attach media"
           onClick={() => fileInputRef.current?.click()}
           disabled={attachDisabled}
         >
-          Attach
+          {coarse ? '+' : 'Attach'}
         </button>
         {gifEnabled && gifApiKey.trim().length > 0 && onSendGif !== undefined && (
           <button

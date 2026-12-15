@@ -137,6 +137,24 @@ describe('Composer', () => {
     );
   });
 
+  it('uses a compact + attach control on a coarse pointer', () => {
+    setPointer(true);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={vi.fn()} />);
+
+    const attach = screen.getByRole('button', { name: 'Attach media' });
+    expect(attach).toHaveTextContent('+');
+    expect(attach).toHaveClass('composer-attach-icon');
+  });
+
+  it('keeps the Attach label with a fine pointer', () => {
+    setPointer(false);
+    render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={vi.fn()} />);
+
+    const attach = screen.getByRole('button', { name: 'Attach media' });
+    expect(attach).toHaveTextContent('Attach');
+    expect(attach).not.toHaveClass('composer-attach-icon');
+  });
+
   it('disables Send when the field is empty and no media is attached', () => {
     setPointer(false);
     render(<Composer gifEnabled={false} gifApiKey="" canSend sending={false} onSend={vi.fn()} />);
