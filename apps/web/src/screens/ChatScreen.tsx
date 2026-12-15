@@ -30,6 +30,7 @@ import { ChannelView } from '../components/ChannelView';
 import type { ComposerDraft } from '../components/Composer';
 import { Drawer, MenuButton } from '../components/Drawer';
 import { InstallPrompt } from '../components/InstallPrompt';
+import { LoadingScreen } from '../components/LoadingScreen';
 import { sortChannelsForSidebar } from '../components/ChannelList';
 import { idbKeyStore, setCachedAccountId } from '../db/key-store';
 import type {
@@ -265,38 +266,32 @@ export function ChatScreen() {
     );
   }
 
+  if (phase !== 'error') {
+    return <LoadingScreen />;
+  }
+
   return (
     <section className="card chat-shell" aria-labelledby="chat-status-title">
       <header className="chat-shell-header">
         <p className="product">{config.serverName}</p>
-        <h1 id="chat-status-title">Opening…</h1>
+        <h1 id="chat-status-title">Couldn't open</h1>
       </header>
 
-      {phase === 'error' && (
-        <div className="chat-shell-status">
-          <p className="notice notice-error" role="alert">
-            We couldn't finish opening. Check your connection and try again.
-          </p>
-          <button
-            type="button"
-            className="button-secondary"
-            onClick={() => {
-              setPhase('checking');
-              setAttempt((current) => current + 1);
-            }}
-          >
-            Try again
-          </button>
-        </div>
-      )}
-
-      {phase === 'checking' && (
-        <p className="note" role="status">
-          Opening…
+      <div className="chat-shell-status">
+        <p className="notice notice-error" role="alert">
+          We couldn't finish opening. Check your connection and try again.
         </p>
-      )}
-
-      {phase === 'redirecting' && <p className="loading-text">Redirecting…</p>}
+        <button
+          type="button"
+          className="button-secondary"
+          onClick={() => {
+            setPhase('checking');
+            setAttempt((current) => current + 1);
+          }}
+        >
+          Try again
+        </button>
+      </div>
 
       <div className="chat-shell-actions">
         <button

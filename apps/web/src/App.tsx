@@ -1,6 +1,7 @@
 // Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { useEffect } from 'react';
 
+import { LoadingScreen } from './components/LoadingScreen';
 import { AuditScreen } from './screens/AuditScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { JoinScreen } from './screens/JoinScreen';
@@ -95,11 +96,7 @@ function decide(
 }
 
 function Redirecting() {
-  return (
-    <section className="card boot-card" role="status" aria-live="polite">
-      <p className="loading-text">Redirecting…</p>
-    </section>
-  );
+  return <LoadingScreen />;
 }
 
 function AppRoutes() {

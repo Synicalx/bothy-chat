@@ -243,6 +243,16 @@ afterEach(() => {
 });
 
 describe('ChatScreen key onboarding', () => {
+  it('shows the shared loading screen while opening', () => {
+    mocks.hydrate.mockReturnValue(new Promise(() => undefined));
+    renderChat({
+      keyMaterial: { wrappingKey: null, privateKeyBundle: null },
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/^loading$/i);
+    expect(screen.queryByText('Opening…')).not.toBeInTheDocument();
+  });
+
   it('hydrates cached keys after a session-only reload and renders the channel shell', async () => {
     const status = keyStatus();
     mocks.hydrate.mockResolvedValue(status);

@@ -14,6 +14,7 @@ import { fetchPublicConfig } from '../api/config';
 import * as endpointsApi from '../api/endpoints';
 import type { PublicAccount } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
+import { LoadingScreen } from '../components/LoadingScreen';
 import {
   clearKeyCache,
   idbKeyStore,
@@ -87,11 +88,7 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 function BootLoading() {
-  return (
-    <section className="card boot-card" role="status" aria-live="polite">
-      <p className="loading-text">Loading</p>
-    </section>
-  );
+  return <LoadingScreen />;
 }
 
 function BootError({ onRetry }: { readonly onRetry: () => void }) {

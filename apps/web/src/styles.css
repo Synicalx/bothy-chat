@@ -531,7 +531,7 @@ button:disabled {
   flex-direction: column;
   gap: 1.25rem;
   min-height: 100%;
-  padding: 1.25rem 1rem;
+  padding: 1.25rem 1rem 0.75rem;
 }
 
 .sidebar-server {
@@ -684,6 +684,17 @@ button:disabled {
   margin: 0;
   font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+.sidebar-account button {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  margin-top: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-main {

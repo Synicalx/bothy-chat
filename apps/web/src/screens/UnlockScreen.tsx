@@ -5,6 +5,7 @@ import { getKeys, getSalt } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
 import { AuthCard } from '../components/AuthCard';
 import { FormError, TextField } from '../components/Form';
+import { LoadingScreen } from '../components/LoadingScreen';
 import { setCachedAccountId } from '../db/key-store';
 import { deriveLoginMaterial, openPrivateKeyBundle } from '../keys/material';
 import { navigate } from '../router';
@@ -114,11 +115,7 @@ export function UnlockScreen() {
   }
 
   if (hasMaterial) {
-    return (
-      <section className="card boot-card" role="status" aria-live="polite">
-        <p className="loading-text">Redirecting…</p>
-      </section>
-    );
+    return <LoadingScreen />;
   }
 
   return (
