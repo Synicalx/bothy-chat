@@ -556,7 +556,7 @@ export function SettingsScreen() {
         setInviteCopyStatus(null);
         setInviteTotpCode('');
         setInviteFieldErrors({});
-        await loadInvites();
+        await Promise.all([loadInvites(), loadAudit()]);
       } catch (error) {
         setInviteError(inviteCreateErrorText(error));
       } finally {
@@ -568,6 +568,7 @@ export function SettingsScreen() {
       inviteHours,
       inviteTotpCode,
       isAdmin,
+      loadAudit,
       loadInvites,
     ],
   );
@@ -595,14 +596,14 @@ export function SettingsScreen() {
       setRevokeError(null);
       try {
         await deleteInvite(invite.id);
-        await loadInvites();
+        await Promise.all([loadInvites(), loadAudit()]);
       } catch (error) {
         setRevokeError(inviteRevokeErrorText(error));
       } finally {
         setRevokingInviteId(null);
       }
     },
-    [loadInvites, revokingInviteId],
+    [loadAudit, loadInvites, revokingInviteId],
   );
 
   const openMemberDialog = useCallback((action: MemberDialogState): void => {
