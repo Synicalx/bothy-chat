@@ -29,6 +29,7 @@ import {
   secretValuesFromEnv,
   type LogSink,
 } from './lib/redact.ts';
+import { writeSecurityTxt } from './lib/security-txt.ts';
 
 export interface DeployOptions {
   readonly repoRoot?: string;
@@ -74,6 +75,20 @@ export function runDeploy(options: DeployOptions = {}): DeployResult {
     log,
     secrets,
   );
+
+  if (config.securityContact !== null) {
+    try {
+      writeSecurityTxt(path.join(repoRoot, 'apps/web/dist'), {
+        contact: config.securityContact,
+        origin: config.allowedOrigin,
+      });
+      log('  ok: wrote .well-known/security.txt');
+    } catch (error) {
+      throw new CliError(
+        `Writing .well-known/security.txt failed: ${errorMessage(error)}`,
+      );
+    }
+  }
 
   log('Deploying the API Worker...');
   runRequired(

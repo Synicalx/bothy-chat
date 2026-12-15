@@ -65,6 +65,7 @@ wrangler.toml             Generated/local, git ignored
 - Put every build tunable in `packages/shared/config.ts`: poll intervals, page sizes, limits, TTLs, crypto identifiers, and rate-limit policies.
 - Required values must fail loudly at boot. A half-configured Worker must not serve requests.
 - Missing optional values hide the feature. They must never produce a broken control.
+- `SECURITY_CONTACT` is optional deploy configuration: a public `mailto:` or `https:` URL written into `/.well-known/security.txt`. It is not a secret and must never be committed.
 
 ## Code rules
 
@@ -90,6 +91,16 @@ wrangler.toml             Generated/local, git ignored
 - Every admin mutation writes an `admin_audit` row. The final active admin cannot be removed or demoted.
 - Every route has a rate-limit policy from `packages/shared/config.ts`. Sensitive routes use D1. High-frequency reads may use local buckets.
 - Never log bodies, tokens, codes, keys, passwords, push endpoints, media, or message content.
+
+## Security headers and disclosure
+
+- Every Worker and Pages response sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin`, alongside HSTS, CSP, `Permissions-Policy`, `nosniff`, `Referrer-Policy`, and frame denial.
+- Do not add `Cross-Origin-Embedder-Policy: require-corp`. It would block client-direct KLIPY images.
+- `pnpm run deploy` writes `dist/.well-known/security.txt` from optional `SECURITY_CONTACT`, with `Contact`, a one-year `Expires`, `Preferred-Languages: en`, and `Canonical`. Accept only `mailto:` or `https:` values, reject line breaks, and never commit the generated file or an instance contact.
+- `SECURITY.md` is the disclosure policy. Keep private reporting, scope, and the rule not to test an instance you do not operate current. Do not add a bug bounty.
+- Bothy sends no email. Document SPF `v=spf1 -all`, DMARC `p=reject`, and a null MX as operator DNS steps; do not add mail transport.
+- Do not weaken already-mitigated controls: the fake salt for unknown and disabled usernames, per-IP/per-username salt limits, `HttpOnly; Secure; SameSite=Strict` cookies, exact `Origin` plus `X-Bothy: 1`, no API CORS, login `Retry-After`, and strictly increasing TOTP steps.
+- The wildcard `Access-Control-Allow-Origin` on the Pages document is platform behavior and harmless because the API emits no CORS. Do not add a Pages Function just to strip it. Capability flags in `/api/config` and the dormant KLIPY CSP hosts are deliberate.
 
 ## Crypto rules
 

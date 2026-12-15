@@ -13,6 +13,7 @@ import {
   isExactHttpOrigin,
 } from './env.ts';
 import { CliError } from './errors.ts';
+import { isValidSecurityContact } from './security-txt.ts';
 
 export interface SetupConfig {
   readonly instanceSlug: string;
@@ -30,6 +31,8 @@ export interface SetupConfig {
 export interface DeployConfig {
   readonly instanceSlug: string;
   readonly allowedOrigin: string;
+  /** Optional RFC 9116 contact; when absent no security.txt is written. */
+  readonly securityContact: string | null;
 }
 
 export interface InstanceResourceNames {
@@ -152,7 +155,16 @@ export function parseDeployConfig(
     throw new CliError(ORIGIN_MESSAGE);
   }
 
-  return { instanceSlug: validateSlug(slug), allowedOrigin };
+  const securityContact = optionalString(read, 'SECURITY_CONTACT');
+  if (securityContact !== null && !isValidSecurityContact(securityContact)) {
+    throw new CliError('SECURITY_CONTACT must be a mailto: or https: URL when set');
+  }
+
+  return {
+    instanceSlug: validateSlug(slug),
+    allowedOrigin,
+    securityContact,
+  };
 }
 
 function reader(

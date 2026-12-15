@@ -53,6 +53,8 @@ describe('GET /api/media/:id', () => {
     expect(response.headers.get('Content-Security-Policy')).toBe(
       "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     );
+    expect(response.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+    expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     expectNoCors(response);
     expect(await responseBytes(response)).toEqual(bytesOf(blob));
   });

@@ -1,6 +1,6 @@
 // Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -221,6 +221,59 @@ test('deploy uses a custom slug for the Pages project', () => {
       ),
     );
     assert.equal(existsSync(path.join(directory, 'wrangler.toml')), true);
+  } finally {
+    cleanup(directory);
+  }
+});
+
+test('deploy writes security.txt when SECURITY_CONTACT is set', () => {
+  const directory = createTempRepo();
+  const contact = 'https://github.com/example/repo/security/policy';
+  writeFileSync(
+    path.join(directory, '.env'),
+    `INSTANCE_SLUG=${SLUG}\nALLOWED_ORIGIN=${ORIGIN}\nSECURITY_CONTACT=${contact}\n`,
+  );
+  const runner = new RecordingRunner(() => ok());
+  try {
+    const { logs } = run(directory, runner);
+    const file = path.join(directory, 'apps/web/dist/.well-known/security.txt');
+    assert.equal(existsSync(file), true);
+    const body = readFileSync(file, 'utf8');
+    assert.match(body, new RegExp(`^Contact: ${contact}$`, 'm'));
+    assert.match(body, new RegExp(`^Canonical: ${ORIGIN}/\\.well-known/security\\.txt$`, 'm'));
+    assert.match(logs.join('\n'), /wrote \.well-known\/security\.txt/);
+  } finally {
+    cleanup(directory);
+  }
+});
+
+test('deploy omits security.txt when SECURITY_CONTACT is unset', () => {
+  const directory = createTempRepo();
+  const runner = new RecordingRunner(() => ok());
+  try {
+    run(directory, runner);
+    assert.equal(
+      existsSync(path.join(directory, 'apps/web/dist/.well-known/security.txt')),
+      false,
+    );
+  } finally {
+    cleanup(directory);
+  }
+});
+
+test('deploy rejects an invalid SECURITY_CONTACT before running anything', () => {
+  const directory = createTempRepo();
+  writeFileSync(
+    path.join(directory, '.env'),
+    `INSTANCE_SLUG=${SLUG}\nALLOWED_ORIGIN=${ORIGIN}\nSECURITY_CONTACT=security@example.com\n`,
+  );
+  const runner = new RecordingRunner(() => ok());
+  try {
+    assert.throws(
+      () => runDeploy({ repoRoot: directory, runner, log: () => {} }),
+      /SECURITY_CONTACT must be a mailto: or https: URL/,
+    );
+    assert.equal(runner.invocations.length, 0);
   } finally {
     cleanup(directory);
   }

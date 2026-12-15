@@ -22,3 +22,8 @@ test('Pages allows the client-direct KLIPY hosts and denies framing', () => {
   assert.match(csp, /img-src[^;]*https:\/\/static\.klipy\.com/);
   assert.match(csp, /frame-ancestors 'none'/);
 });
+
+test('Pages isolates the document and its resources', () => {
+  assert.match(headers, /^\s*Cross-Origin-Opener-Policy: same-origin$/m);
+  assert.match(headers, /^\s*Cross-Origin-Resource-Policy: same-origin$/m);
+});

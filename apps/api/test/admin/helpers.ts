@@ -106,6 +106,8 @@ export function expectNoContentHeaders(response: Response): void {
   expect(response.headers.get('Content-Security-Policy')).toBe(
     "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   );
+  expect(response.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin');
+  expect(response.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
   expect(response.headers.get('Content-Type')).toBeNull();
   expectNoCors(response);
 }

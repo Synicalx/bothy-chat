@@ -59,9 +59,13 @@ VAPID_PRIVATE_KEY=<private-key>
 VAPID_SUBJECT=mailto:admin@example.com
 
 ALLOW_SELF_PASSWORD_CHANGE=false
+
+SECURITY_CONTACT=https://github.com/<your-repo>/security/policy
 ```
 
 `KLIPY_API_KEY` is a public client key. Both VAPID keys are required for push. Missing optional values hide the feature cleanly.
+
+`SECURITY_CONTACT` is optional and public. When set, `pnpm run deploy` writes `apps/web/dist/.well-known/security.txt` with `Contact`, a one-year `Expires`, `Preferred-Languages: en`, and `Canonical`. It must be a `mailto:` or `https:` URL. When unset, no file is published.
 
 Generate the required secrets with `openssl rand -base64 32` and keep them out of shell history.
 
@@ -148,10 +152,54 @@ Deploy:
 ```bash
 pnpm --filter @bothy/api run deploy
 pnpm --filter @bothy/web build
+```
+
+If you set `SECURITY_CONTACT` and are not using `pnpm run deploy`, write the disclosure file before the Pages deploy:
+
+```bash
+mkdir -p apps/web/dist/.well-known
+cat > apps/web/dist/.well-known/security.txt <<'EOF'
+Contact: https://chat.example.com/security
+Expires: 2027-12-15T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://chat.example.com/.well-known/security.txt
+EOF
+```
+
+Then deploy Pages:
+
+```bash
 pnpm wrangler pages deploy apps/web/dist --project-name bothy
 ```
 
 Then attach the custom domain and the `/api/*` route as described above.
+
+## Security hardening and DNS
+
+Bothy sends no email. Publish restrictive DNS records anyway so nobody can spoof your domain. Replace `example.com` with your zone:
+
+```text
+example.com.        TXT  "v=spf1 -all"
+_dmarc.example.com. TXT  "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"
+example.com.        MX   0 .
+```
+
+Verify the API and app headers:
+
+```bash
+curl -sS -D - -o /dev/null https://chat.example.com/api/health
+curl -sSI https://chat.example.com/
+```
+
+Expected on both: HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, a restrictive CSP, the closed `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`, and `Cross-Origin-Resource-Policy: same-origin`. The API must not send `Access-Control-Allow-Origin`. Pages may send `*` on the document; that is platform behavior and harmless because the API has no CORS.
+
+When `SECURITY_CONTACT` is set, confirm the contact:
+
+```bash
+curl -sS https://chat.example.com/.well-known/security.txt
+```
+
+Expected: `Contact`, a future `Expires`, `Preferred-Languages: en`, and `Canonical`.
 
 ## Upgrades and backups
 

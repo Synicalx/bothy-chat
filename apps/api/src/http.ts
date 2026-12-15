@@ -18,6 +18,8 @@ const BASE_SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Content-Security-Policy': API_CONTENT_SECURITY_POLICY,
   'Permissions-Policy': PERMISSIONS_POLICY,
   'Strict-Transport-Security': HSTS_HEADER,
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
 /**

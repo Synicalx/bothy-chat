@@ -16,6 +16,7 @@ Bothy is a small, invite-only chat server for a trusted group. It installs as a 
 - History works offline. Messages, channels, and media are cached on the device. Unread badges stay local.
 - Export your local history, or log out and clear the device.
 - Runs on the Cloudflare free tier. It is sized for a small group, roughly 15 to 25 daily active members.
+- Hardened delivery: HSTS, a strict CSP, COOP/CORP isolation, and an RFC 9116 `security.txt` generated at deploy when the operator sets a public contact.
 - No telemetry and no project server. Every deployment is independent.
 
 ## Install with your agent
@@ -46,7 +47,7 @@ The agent can generate the required setup and TOTP encryption secrets. Do not pa
 
 ## Manual install
 
-See [DEPLOY.md](DEPLOY.md) for the commands and the manual fallback for every step.
+See [DEPLOY.md](DEPLOY.md) for the commands and the manual fallback for every step. Security reports go through [SECURITY.md](SECURITY.md), not public issues.
 
 ## How it works
 
