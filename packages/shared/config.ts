@@ -78,6 +78,8 @@ export const RESET_TOKEN_TTL_HOURS = 24;
 export const AUDIT_RETENTION_DAYS = 180;
 export const AUDIT_ENTRIES_DEFAULT = 100;
 export const AUDIT_ENTRIES_MAX = 200;
+export const AUDIT_SEARCH_MAX_LENGTH = 100;
+export const AUDIT_SEARCH_DEBOUNCE_MS = 400;
 
 /* -------------------------------------------------------------------------- */
 /* Security headers                                                           */

@@ -27,6 +27,7 @@ const EXACT_PATHS: ReadonlySet<string> = new Set([
   '/waiting',
   '/chat',
   '/settings',
+  '/audit',
 ]);
 
 const CHANNEL_PATTERN = /^\/channels\/([^/]+)$/;

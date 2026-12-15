@@ -146,4 +146,117 @@ describe('GET /api/audit', () => {
       expect(response.status, path).toBe(400);
     }
   });
+
+  it('searches actor, action, and target case-insensitively, newest first', async () => {
+    const admin = await seedAccount({ username: 'admin', role: 'admin' });
+    const alex = await seedAccount({ username: 'alex', role: 'admin' });
+    const sam = await seedAccount({ username: 'sam', role: 'admin' });
+    const session = await createSessionFor(admin.account);
+
+    await writeAdminAudit(TEST_DB, {
+      accountId: alex.account.id,
+      action: 'invite.create',
+      target: 'invite-1',
+      ip: '203.0.113.10',
+      createdAt: '2026-12-11T10:00:00.000Z',
+    });
+    await writeAdminAudit(TEST_DB, {
+      accountId: sam.account.id,
+      action: 'member.remove',
+      target: 'Alice',
+      ip: '203.0.113.11',
+      createdAt: '2026-12-11T11:00:00.000Z',
+    });
+    await writeAdminAudit(TEST_DB, {
+      accountId: admin.account.id,
+      action: 'channel.patch',
+      target: 'general',
+      ip: '203.0.113.12',
+      createdAt: '2026-12-11T12:00:00.000Z',
+    });
+
+    const byActor = await requestApi('/api/audit?q=ALEX', { cookie: session.cookie });
+    expect(byActor.status).toBe(200);
+    const actorBody = await readJson<AuditResponse>(byActor);
+    expect(actorBody.entries.map((entry) => entry.id)).toEqual([1]);
+
+    const byAction = await requestApi('/api/audit?q=INVITE', { cookie: session.cookie });
+    const actionBody = await readJson<AuditResponse>(byAction);
+    expect(actionBody.entries.map((entry) => entry.action)).toEqual([
+      'invite.create',
+    ]);
+
+    const byTarget = await requestApi('/api/audit?q=alice', { cookie: session.cookie });
+    const targetBody = await readJson<AuditResponse>(byTarget);
+    expect(targetBody.entries.map((entry) => entry.target)).toEqual(['Alice']);
+
+    const combined = await requestApi('/api/audit?q=a', { cookie: session.cookie });
+    const combinedBody = await readJson<AuditResponse>(combined);
+    expect(combinedBody.entries.map((entry) => entry.id)).toEqual([3, 2, 1]);
+
+    for (const entry of combinedBody.entries) {
+      expect(Object.keys(entry).sort()).toEqual([
+        'action',
+        'actor',
+        'createdAt',
+        'id',
+        'target',
+      ]);
+    }
+
+    const text = await (await requestApi('/api/audit?q=a', { cookie: session.cookie })).text();
+    expect(text).not.toContain('203.0.113');
+    expect(text).not.toContain('ip');
+  });
+
+  it('treats LIKE wildcards literally and returns an empty match', async () => {
+    const admin = await seedAccount({ username: 'admin', role: 'admin' });
+    const session = await createSessionFor(admin.account);
+    await writeAdminAudit(TEST_DB, {
+      accountId: admin.account.id,
+      action: 'member.role',
+      target: 'bob',
+      ip: '203.0.113.20',
+      createdAt: '2026-12-11T10:00:00.000Z',
+    });
+
+    const wildcard = await requestApi('/api/audit?q=%25', { cookie: session.cookie });
+    expect(wildcard.status).toBe(200);
+    expect((await readJson<AuditResponse>(wildcard)).entries).toEqual([]);
+
+    const underscore = await requestApi('/api/audit?q=_', { cookie: session.cookie });
+    expect((await readJson<AuditResponse>(underscore)).entries).toEqual([]);
+
+    const none = await requestApi('/api/audit?q=zzz', { cookie: session.cookie });
+    expect((await readJson<AuditResponse>(none)).entries).toEqual([]);
+  });
+
+  it('rejects empty, whitespace-only, too-long, and unknown search queries', async () => {
+    const admin = await seedAccount({ username: 'admin', role: 'admin' });
+    const session = await createSessionFor(admin.account);
+
+    for (const path of [
+      '/api/audit?q=',
+      '/api/audit?q=%20%20',
+      `/api/audit?q=${'a'.repeat(101)}`,
+      '/api/audit?q=alex&extra=1',
+      '/api/audit?q=alex&q=sam',
+    ]) {
+      const response = await requestApi(path, { cookie: session.cookie });
+      expect(response.status, path).toBe(400);
+    }
+  });
+
+  it('caps a searched result at 200 rows', async () => {
+    const admin = await seedAccount({ username: 'admin', role: 'admin' });
+    const session = await createSessionFor(admin.account);
+    await seedAuditRows(admin.account.id, 205);
+
+    const response = await requestApi('/api/audit?q=target&limit=500', {
+      cookie: session.cookie,
+    });
+    const body = await readJson<AuditResponse>(response);
+    expect(body.entries).toHaveLength(200);
+    expect(body.entries[0]?.target).toBe('target-204');
+  });
 });

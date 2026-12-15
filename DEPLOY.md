@@ -110,7 +110,7 @@ Do not use a separate `api.example.com`. Do not add CORS headers.
 5. Open Settings, then Invites, and create an invite.
 6. Share the one-time invite link.
 
-Admin-only **Settings → Members** supports promote/demote, remove, and one-time password reset links. Each action requires a fresh authenticator code. The **Audit log** section beside it lists recent admin actions without codes, reset URLs, keys, or message content.
+Admin-only **Settings → Members** supports promote/demote, remove, and one-time password reset links. Each action requires a fresh authenticator code. The separate **Audit log** page at `/audit` searches recent admin actions by admin, action, or target without codes, reset URLs, keys, IPs, or message content.
 
 ## Manual fallback
 

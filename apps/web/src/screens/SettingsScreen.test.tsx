@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InviteSummary, PublicConfig } from '@bothy/shared';
-import type { AuditEntry, MemberSummary } from '../api/schemas';
+import type { MemberSummary } from '../api/schemas';
 import { ApiClientError } from '../api/transport';
 
 import type { LocalExport } from '../export/export';
@@ -28,7 +28,6 @@ const mocks = vi.hoisted(() => ({
   patchMemberRole: vi.fn(),
   deleteMember: vi.fn(),
   createMemberReset: vi.fn(),
-  getAudit: vi.fn(),
 }));
 
 vi.mock('../api/endpoints', async (importOriginal) => {
@@ -42,7 +41,6 @@ vi.mock('../api/endpoints', async (importOriginal) => {
     patchMemberRole: mocks.patchMemberRole,
     deleteMember: mocks.deleteMember,
     createMemberReset: mocks.createMemberReset,
-    getAudit: mocks.getAudit,
   };
 });
 
@@ -127,7 +125,6 @@ beforeEach(() => {
   mocks.patchMemberRole.mockReset();
   mocks.deleteMember.mockReset();
   mocks.createMemberReset.mockReset();
-  mocks.getAudit.mockReset();
 
   mocks.getPushSubscription.mockResolvedValue(null);
   mocks.subscribeToPush.mockResolvedValue(fakeSubscription());
@@ -152,7 +149,6 @@ beforeEach(() => {
     url: `${window.location.origin}/reset#reset-token-once`,
     expiresAt: '2026-12-16T09:00:00Z',
   });
-  mocks.getAudit.mockResolvedValue({ entries: [] });
 });
 
 const ACTIVE_INVITE_ID = '00000000-0000-4000-8000-000000000001';
@@ -223,18 +219,6 @@ function memberRoster(): readonly MemberSummary[] {
     }),
     memberFixture({ id: ADMIN_ID, username: 'ada', role: 'admin' }),
   ];
-}
-
-function auditFixture(
-  overrides: Partial<AuditEntry> & { readonly id: number },
-): AuditEntry {
-  return {
-    actor: 'alex',
-    action: 'member.role',
-    target: 'sam',
-    createdAt: '2026-12-15T09:00:00Z',
-    ...overrides,
-  };
 }
 
 function itemAt(items: readonly HTMLElement[], index: number): HTMLElement {
@@ -438,7 +422,7 @@ describe('SettingsScreen invites', () => {
 });
 
 describe('SettingsScreen members', () => {
-  it('shows Members and Audit log only to admins', async () => {
+  it('shows Members and an admin-only audit link, without inline audit rows', async () => {
     mocks.getMembers.mockResolvedValue({ members: memberRoster() });
     renderSettings();
 
@@ -449,10 +433,13 @@ describe('SettingsScreen members', () => {
       await screen.findByRole('heading', { name: 'Audit log' }),
     ).toBeInTheDocument();
     expect(mocks.getMembers).toHaveBeenCalledTimes(1);
-    expect(mocks.getAudit).toHaveBeenCalledWith(100);
+
+    const auditLink = screen.getByRole('link', { name: 'Open audit log' });
+    expect(auditLink).toHaveAttribute('href', '/audit');
+    expect(screen.queryByRole('list', { name: 'Audit log' })).not.toBeInTheDocument();
   });
 
-  it('hides member management and the audit log from members', () => {
+  it('hides member management and the audit link from members', () => {
     renderSettings({
       session: { account: { id: 8, username: 'sam', role: 'member' } },
     });
@@ -463,8 +450,10 @@ describe('SettingsScreen members', () => {
     expect(
       screen.queryByRole('heading', { name: 'Audit log' }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Open audit log' }),
+    ).not.toBeInTheDocument();
     expect(mocks.getMembers).not.toHaveBeenCalled();
-    expect(mocks.getAudit).not.toHaveBeenCalled();
   });
 
   it('sorts admins first and tags self, admin, and removed rows', async () => {
@@ -532,7 +521,6 @@ describe('SettingsScreen members', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(mocks.getMembers).toHaveBeenCalledTimes(2));
-    expect(mocks.getAudit).toHaveBeenCalledTimes(2);
   });
 
   it('demotes an admin with a fresh authenticator code', async () => {
@@ -723,62 +711,28 @@ describe('SettingsScreen members', () => {
     );
   });
 
-  it('renders the audit log newest first with human labels and no secrets', async () => {
-    mocks.getMembers.mockResolvedValue({ members: memberRoster() });
-    mocks.getAudit.mockResolvedValue({
-      entries: [
-        auditFixture({ id: 9, action: 'member.role', target: 'sam' }),
-        auditFixture({
-          id: 8,
-          action: 'channel.create',
-          target: null,
-          actor: 'ada',
-        }),
-        auditFixture({ id: 7, action: 'custom.action', target: 'invite' }),
-      ],
-    });
-    renderSettings();
-
-    const list = await screen.findByRole('list', { name: 'Audit log' });
-    const rows = within(list).getAllByRole('listitem');
-    expect(rows).toHaveLength(3);
-    expect(within(itemAt(rows, 0)).getByText('Changed role')).toBeInTheDocument();
-    expect(within(itemAt(rows, 0)).getByText('alex')).toBeInTheDocument();
-    expect(within(itemAt(rows, 0)).getByText('sam')).toBeInTheDocument();
-    expect(within(itemAt(rows, 1)).getByText('Created channel')).toBeInTheDocument();
-    expect(within(itemAt(rows, 2)).getByText('custom.action')).toBeInTheDocument();
-    expect(list.querySelectorAll('time')).toHaveLength(3);
-    expect(screen.queryByText(/reset-token-once/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/123456/)).not.toBeInTheDocument();
-  });
-
-  it('shows empty member and audit states', async () => {
+  it('shows the empty member state without an inline audit list', async () => {
     renderSettings();
 
     expect(await screen.findByText('No members yet.')).toBeInTheDocument();
-    expect(await screen.findByText('No admin actions yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Audit log' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No admin actions yet.')).not.toBeInTheDocument();
   });
 
-  it('shows safe load errors for members and the audit log', async () => {
+  it('shows a safe member load error', async () => {
     mocks.getMembers.mockRejectedValueOnce(new ApiClientError('network'));
-    mocks.getAudit.mockRejectedValueOnce(new ApiClientError('network'));
     renderSettings();
 
     expect(
       await screen.findByText('Could not load members. Try again.'),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText('Could not load the audit log. Try again.'),
-    ).toBeInTheDocument();
   });
 
-  it('shows loading states while members and audit load', () => {
+  it('shows the member loading state', () => {
     mocks.getMembers.mockReturnValue(new Promise<never>(() => undefined));
-    mocks.getAudit.mockReturnValue(new Promise<never>(() => undefined));
     renderSettings();
 
     expect(screen.getByText('Loading members…')).toBeInTheDocument();
-    expect(screen.getByText('Loading audit log…')).toBeInTheDocument();
   });
 });
 

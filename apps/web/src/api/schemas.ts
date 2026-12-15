@@ -17,6 +17,7 @@ import type {
 import { MEDIA_KINDS, ROTATION_STATES } from '@bothy/shared';
 import {
   AUDIT_ENTRIES_MAX,
+  AUDIT_SEARCH_MAX_LENGTH,
   CHANNEL_NAME_MAX_LENGTH,
   CHANNEL_NAME_MIN_LENGTH,
   CHANNEL_TOPIC_MAX_LENGTH,
@@ -425,6 +426,12 @@ export const auditLimitInput = z
   .int()
   .min(1)
   .max(AUDIT_ENTRIES_MAX);
+
+export const auditSearchInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(AUDIT_SEARCH_MAX_LENGTH);
 
 /* -------------------------------------------------------------------------- */
 /* Response schemas                                                           */

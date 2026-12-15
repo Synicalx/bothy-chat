@@ -13,12 +13,11 @@ import {
   createMemberReset,
   deleteInvite,
   deleteMember,
-  getAudit,
   getInvites,
   getMembers,
   patchMemberRole,
 } from '../api/endpoints';
-import type { AccountRole, AuditEntry, MemberSummary } from '../api/endpoints';
+import type { AccountRole, MemberSummary } from '../api/endpoints';
 import { ApiClientError } from '../api/transport';
 import { AppLink } from '../components/AppLink';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -126,7 +125,6 @@ function createInviteUrl(code: string): string {
 }
 
 const MEMBER_LOAD_ERROR_TEXT = 'Could not load members. Try again.';
-const AUDIT_LOAD_ERROR_TEXT = 'Could not load the audit log. Try again.';
 const MEMBER_TOTP_MISSING_TEXT = 'Enter your authenticator code.';
 const MEMBER_TOTP_INVALID_TEXT = 'Code is incorrect.';
 const MEMBER_RATE_LIMITED_TEXT = 'Too many attempts. Try again shortly.';
@@ -202,25 +200,6 @@ function byMemberDisplayOrder(left: MemberSummary, right: MemberSummary): number
   return left.username.localeCompare(right.username);
 }
 
-const AUDIT_ACTION_LABEL: Readonly<Record<string, string>> = {
-  'channel.create': 'Created channel',
-  'channel.patch': 'Updated channel',
-  'invite.create': 'Created invite',
-  'invite.revoke': 'Revoked invite',
-  'member.remove': 'Removed member',
-  'member.reset': 'Created reset link',
-  'member.role': 'Changed role',
-};
-
-function auditActionLabel(action: string): string {
-  return AUDIT_ACTION_LABEL[action] ?? action;
-}
-
-/** Placeholder for an audit row whose account no longer exists. */
-function auditActor(actor: string): string {
-  return actor === '' ? 'Unknown admin' : actor;
-}
-
 const PUSH_ERROR_TEXT: Readonly<Record<PushClientErrorCode, string>> = {
   unsupported: 'This browser does not support notifications.',
   permission_denied:
@@ -294,9 +273,6 @@ export function SettingsScreen() {
   const [members, setMembers] = useState<readonly MemberSummary[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState<string | null>(null);
-  const [auditEntries, setAuditEntries] = useState<readonly AuditEntry[]>([]);
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditError, setAuditError] = useState<string | null>(null);
   const [memberDialog, setMemberDialog] = useState<MemberDialogState | null>(null);
   const [memberCode, setMemberCode] = useState('');
   const [memberFieldError, setMemberFieldError] = useState<string | null>(null);
@@ -373,32 +349,14 @@ export function SettingsScreen() {
     }
   }, []);
 
-  const loadAudit = useCallback(async (): Promise<void> => {
-    setAuditLoading(true);
-    try {
-      const result = await getAudit(100);
-      setAuditEntries(result.entries);
-      setAuditError(null);
-    } catch {
-      setAuditError(AUDIT_LOAD_ERROR_TEXT);
-    } finally {
-      setAuditLoading(false);
-    }
-  }, []);
-
-  const refreshAdminData = useCallback(async (): Promise<void> => {
-    await Promise.all([loadMembers(), loadAudit()]);
-  }, [loadAudit, loadMembers]);
-
   useEffect(() => {
     if (!isAdmin) {
       return undefined;
     }
 
     void loadMembers();
-    void loadAudit();
     return undefined;
-  }, [isAdmin, loadAudit, loadMembers]);
+  }, [isAdmin, loadMembers]);
 
   const handleToggle = useCallback(async (): Promise<void> => {
     if (pushPublicKey === null || pushBusy) {
@@ -556,21 +514,14 @@ export function SettingsScreen() {
         setInviteCopyStatus(null);
         setInviteTotpCode('');
         setInviteFieldErrors({});
-        await Promise.all([loadInvites(), loadAudit()]);
+        await loadInvites();
       } catch (error) {
         setInviteError(inviteCreateErrorText(error));
       } finally {
         setInviteBusy(false);
       }
     },
-    [
-      inviteBusy,
-      inviteHours,
-      inviteTotpCode,
-      isAdmin,
-      loadAudit,
-      loadInvites,
-    ],
+    [inviteBusy, inviteHours, inviteTotpCode, isAdmin, loadInvites],
   );
 
   const handleCopyInviteUrl = useCallback(async (): Promise<void> => {
@@ -596,14 +547,14 @@ export function SettingsScreen() {
       setRevokeError(null);
       try {
         await deleteInvite(invite.id);
-        await Promise.all([loadInvites(), loadAudit()]);
+        await loadInvites();
       } catch (error) {
         setRevokeError(inviteRevokeErrorText(error));
       } finally {
         setRevokingInviteId(null);
       }
     },
-    [loadAudit, loadInvites, revokingInviteId],
+    [loadInvites, revokingInviteId],
   );
 
   const openMemberDialog = useCallback((action: MemberDialogState): void => {
@@ -660,20 +611,20 @@ export function SettingsScreen() {
       setMemberCode('');
       setMemberFieldError(null);
       setMemberError(null);
-      await refreshAdminData();
+      await loadMembers();
     } catch (error) {
       setMemberError(memberActionErrorText(error, action.kind));
       if (error instanceof ApiClientError && error.code === 'not_found') {
-        await refreshAdminData();
+        await loadMembers();
       }
     } finally {
       setMemberBusy(false);
     }
   }, [
+    loadMembers,
     memberBusy,
     memberCode,
     memberDialog,
-    refreshAdminData,
     resetLink,
   ]);
 
@@ -1038,38 +989,14 @@ export function SettingsScreen() {
         >
           <h2 id="settings-audit-title">Audit log</h2>
           <p className="settings-description">
-            Recent admin actions, newest first. Codes, reset links, and keys are
-            never shown here.
+            Admin actions, newest first. Codes, reset links, keys, and IP
+            addresses are never shown here.
           </p>
-
-          {auditLoading ? (
-            <p className="settings-note" role="status">
-              Loading audit log…
-            </p>
-          ) : auditError !== null ? (
-            <p className="settings-error" role="alert">
-              {auditError}
-            </p>
-          ) : auditEntries.length === 0 ? (
-            <p className="settings-note">No admin actions yet.</p>
-          ) : (
-            <ol className="audit-list" aria-label="Audit log">
-              {auditEntries.map((entry) => (
-                <li className="audit-row" key={entry.id}>
-                  <span className="audit-action">
-                    {auditActionLabel(entry.action)}
-                  </span>
-                  <span className="audit-actor">{auditActor(entry.actor)}</span>
-                  {entry.target !== null && entry.target !== '' && (
-                    <span className="audit-target">{entry.target}</span>
-                  )}
-                  <time className="audit-time" dateTime={entry.createdAt}>
-                    {formatWhen(entry.createdAt)}
-                  </time>
-                </li>
-              ))}
-            </ol>
-          )}
+          <p className="settings-note">
+            <AppLink href="/audit" className="settings-action-link">
+              Open audit log
+            </AppLink>
+          </p>
         </section>
       )}
 

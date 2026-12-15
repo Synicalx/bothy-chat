@@ -15,6 +15,10 @@ vi.mock('./screens/SettingsScreen', () => ({
   SettingsScreen: () => <h1>Settings shell</h1>,
 }));
 
+vi.mock('./screens/AuditScreen', () => ({
+  AuditScreen: () => <h1>Audit shell</h1>,
+}));
+
 function configFor(setupRequired: boolean): PublicConfig {
   return {
     serverName: 'Example Chat',
@@ -47,6 +51,7 @@ function requestUrl(input: RequestInfo | URL): string {
 interface ServerOptions {
   readonly setupRequired: boolean;
   readonly signedIn?: boolean;
+  readonly role?: 'admin' | 'member';
 }
 
 function mockServer(options: ServerOptions): void {
@@ -66,7 +71,7 @@ function mockServer(options: ServerOptions): void {
             account: {
               id: 1,
               username: 'alex',
-              role: 'admin',
+              role: options.role ?? 'admin',
               avatarMediaId: null,
             },
           }),
@@ -186,6 +191,40 @@ describe('App routing guards', () => {
 
   it('redirects a signed-out visitor away from /settings to login', async () => {
     window.history.replaceState(null, '', '/settings');
+    mockServer({ setupRequired: false });
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/login');
+  });
+
+  it('shows the audit page for an admin session', async () => {
+    window.history.replaceState(null, '', '/audit');
+    mockServer({ setupRequired: false, signedIn: true, role: 'admin' });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Audit shell' }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/audit');
+  });
+
+  it('redirects a member away from /audit to chat', async () => {
+    window.history.replaceState(null, '', '/audit');
+    mockServer({ setupRequired: false, signedIn: true, role: 'member' });
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Chat shell' }),
+    ).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/chat');
+  });
+
+  it('redirects a signed-out visitor away from /audit to login', async () => {
+    window.history.replaceState(null, '', '/audit');
     mockServer({ setupRequired: false });
 
     render(<App />);

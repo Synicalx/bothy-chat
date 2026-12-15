@@ -1882,6 +1882,61 @@ button:disabled {
   white-space: nowrap;
 }
 
+.audit-search {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.audit-search-field {
+  margin: 0;
+}
+
+.audit-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.audit-search-actions button {
+  margin-top: 0;
+}
+
+.audit-limit-note {
+  margin-top: 0.75rem;
+}
+
+.audit-error {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.audit-error .settings-error {
+  margin: 0;
+}
+
+.audit-error button {
+  justify-self: start;
+  margin-top: 0;
+}
+
+.settings-action-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-action-link:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.settings-action-link:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .install-banner {
   position: fixed;
   z-index: 15;

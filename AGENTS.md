@@ -108,10 +108,10 @@ wrangler.toml             Generated/local, git ignored
 
 ## Admin UI (M13)
 
-- `/settings` has admin-only **Members** and **Audit log** sections. The sidebar member list stays read-only and shows an admin **Manage** link to Settings.
+- `/settings` has an admin-only **Members** section. `/audit` is the admin-only audit page with server-side search. The sidebar member list stays read-only and shows an admin **Manage** link to Settings.
 - Members supports promote/demote, remove, and one-time reset links. Every action requires a fresh `X-TOTP-Code`; there is no bypass and no cached code.
 - Keep the server protections: no actions on your own row, disabled accounts are read-only, and the final active admin cannot be removed or demoted. Removal disables access, drops sessions/push subscriptions/unused resets, and sets rotation pending. A reset returns a one-time `/reset#<token>` URL shown once; history returns through normal grants.
-- The audit log is read-only and newest first. Never render invite/reset codes, URLs, tokens, or keys in it.
+- The audit page is read-only and newest first, with a debounced search over actor, raw action, and target across retained rows. It caps at `AUDIT_ENTRIES_MAX` (200) and must never render invite/reset codes, URLs, tokens, keys, IPs, or message content.
 - M13 does not add admin server-settings UI, avatar upload, or self-password-change UI.
 
 ## Security headers and disclosure
@@ -158,7 +158,7 @@ Do not add:
 - Server-side password or private-key recovery.
 - Server-side rendering.
 - Email delivery for invites.
-- Avatar upload or self-password-change UI unless the task explicitly asks for it. Admin member management and the audit UI live in Settings (M13); do not add per-row admin controls to the sidebar.
+- Avatar upload or self-password-change UI unless the task explicitly asks for it. Member management lives in Settings and the audit page is `/audit` (M13); do not add per-row admin controls to the sidebar.
 
 ## Testing and completion
 

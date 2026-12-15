@@ -1,6 +1,7 @@
 // Copyright 2026 Zachary Boyd. SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0. See LICENSE.
 import { useEffect } from 'react';
 
+import { AuditScreen } from './screens/AuditScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { JoinScreen } from './screens/JoinScreen';
 import { LoginScreen } from './screens/LoginScreen';
@@ -20,7 +21,8 @@ type Screen =
   | 'unlock'
   | 'waiting'
   | 'chat'
-  | 'settings';
+  | 'settings'
+  | 'audit';
 
 interface Decision {
   readonly screen: Screen | null;
@@ -62,6 +64,10 @@ function decide(
         return show('chat');
       case '/settings':
         return show('settings');
+      case '/audit':
+        return session.account.role === 'admin'
+          ? show('audit')
+          : redirect('/chat');
     }
   } else {
     switch (route.path) {
@@ -80,6 +86,7 @@ function decide(
       case '/chat':
       case '/channels/:id':
       case '/settings':
+      case '/audit':
         return redirect('/login');
     }
   }
@@ -123,6 +130,8 @@ function AppRoutes() {
       return <ChatScreen />;
     case 'settings':
       return <SettingsScreen />;
+    case 'audit':
+      return <AuditScreen />;
     default:
       return <Redirecting />;
   }

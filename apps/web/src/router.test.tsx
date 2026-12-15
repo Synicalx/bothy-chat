@@ -25,6 +25,7 @@ describe('matchRoute', () => {
     });
     expect(matchRoute('/chat#fragment')).toEqual({ path: '/chat', params: {} });
     expect(matchRoute('/settings')).toEqual({ path: '/settings', params: {} });
+    expect(matchRoute('/audit')).toEqual({ path: '/audit', params: {} });
   });
 
   it('extracts and decodes the channel id', () => {

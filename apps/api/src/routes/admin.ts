@@ -2,6 +2,7 @@
 import {
   AUDIT_ENTRIES_DEFAULT,
   AUDIT_ENTRIES_MAX,
+  AUDIT_SEARCH_MAX_LENGTH,
   INVITE_MAX_HOURS,
   INVITE_MIN_HOURS,
   INVITE_TTL_HOURS,
@@ -156,6 +157,7 @@ export const accountPasswordBody = z.strictObject({
 
 export const auditQuery = z.strictObject({
   limit: z.string().regex(/^[1-9]\d*$/).optional(),
+  q: z.string().trim().min(1).max(AUDIT_SEARCH_MAX_LENGTH).optional(),
 });
 
 type MemberIdParams = z.infer<typeof memberIdParams>;
@@ -820,20 +822,43 @@ export async function getAudit(
   const requested =
     query.limit === undefined ? AUDIT_ENTRIES_DEFAULT : Number(query.limit);
   const limit = Math.min(requested, AUDIT_ENTRIES_MAX);
+  const search = query.q;
+  const needle = search === undefined ? null : search.toLowerCase();
 
-  const entries = await queryAll<AuditEntryRow>(
-    ctx.db,
-    `SELECT a.id,
-            COALESCE(acc.username, '') AS actor,
-            a.action,
-            a.target,
-            a.created_at AS createdAt
-     FROM admin_audit a
-     LEFT JOIN accounts acc ON acc.id = a.account_id
-     ORDER BY a.id DESC
-     LIMIT ?`,
-    [limit],
-  );
+  // `instr` keeps `%` and `_` literal, and `lower` makes the match
+  // case-insensitive over the actor username, raw action, and target. The
+  // search never touches the IP column.
+  const entries =
+    needle === null
+      ? await queryAll<AuditEntryRow>(
+          ctx.db,
+          `SELECT a.id,
+                  COALESCE(acc.username, '') AS actor,
+                  a.action,
+                  a.target,
+                  a.created_at AS createdAt
+           FROM admin_audit a
+           LEFT JOIN accounts acc ON acc.id = a.account_id
+           ORDER BY a.id DESC
+           LIMIT ?`,
+          [limit],
+        )
+      : await queryAll<AuditEntryRow>(
+          ctx.db,
+          `SELECT a.id,
+                  COALESCE(acc.username, '') AS actor,
+                  a.action,
+                  a.target,
+                  a.created_at AS createdAt
+           FROM admin_audit a
+           LEFT JOIN accounts acc ON acc.id = a.account_id
+           WHERE instr(lower(COALESCE(acc.username, '')), ?) > 0
+              OR instr(lower(a.action), ?) > 0
+              OR instr(lower(COALESCE(a.target, '')), ?) > 0
+           ORDER BY a.id DESC
+           LIMIT ?`,
+          [needle, needle, needle, limit],
+        );
 
   // Never expose the actor IP, request bodies, tokens, codes, or keys.
   return jsonResponse({ entries });

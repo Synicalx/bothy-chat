@@ -10,7 +10,7 @@ Bothy is a small, invite-only chat server for a trusted group. It installs as a 
 - End-to-end encrypted text and uploaded media. The server stores ciphertext and never receives message plaintext or private keys.
 - Hybrid post-quantum key delivery with X25519 and ML-KEM-768.
 - Channels, roles, admin channel controls, and admin invites with TOTP step-up.
-- Admin member management in Settings: promote/demote, remove, and one-time password reset links, each with TOTP step-up. A read-only audit log sits beside it.
+- Admin member management in Settings: promote/demote, remove, and one-time password reset links, each with TOTP step-up. A dedicated searchable audit page lives at `/audit`.
 - Inline images and video. The browser downscales images, makes thumbnails, and encrypts each file with its own key.
 - Optional GIF picker through KLIPY. GIFs are fetched directly from KLIPY, are not end-to-end encrypted, and are not stored by Bothy.
 - Installable PWA with push notifications that never include message content. Push wakes the app. It never carries a sender, channel, message, or media.

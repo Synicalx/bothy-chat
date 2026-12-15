@@ -35,6 +35,7 @@ import type { RequestOptions } from './transport';
 import {
   auditLimitInput,
   auditResponse,
+  auditSearchInput,
   channelIdInput,
   channelsResponse,
   createChannelInput,
@@ -284,9 +285,16 @@ export async function createMemberReset(
 }
 
 /** Reads the admin audit trail, newest first. It contains no codes or links. */
-export async function getAudit(limit = 100): Promise<AuditResponse> {
+export async function getAudit(
+  limit = 100,
+  query = '',
+): Promise<AuditResponse> {
   const validLimit = parseInput(auditLimitInput, limit);
-  return getParsed(`/api/audit?limit=${validLimit}`, auditResponse);
+  const trimmed = typeof query === 'string' ? query.trim() : query;
+  const search =
+    trimmed === '' ? '' : parseInput(auditSearchInput, query);
+  const suffix = search === '' ? '' : `&q=${encodeURIComponent(search)}`;
+  return getParsed(`/api/audit?limit=${validLimit}${suffix}`, auditResponse);
 }
 
 /* -------------------------------------------------------------------------- */

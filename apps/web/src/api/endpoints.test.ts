@@ -453,6 +453,36 @@ describe('admin member and audit endpoints', () => {
     await expect(getAudit()).rejects.toMatchObject({ kind: 'invalid_response' });
   });
 
+  it('adds a trimmed, encoded search query only when non-empty', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ entries: [] }));
+
+    await getAudit(200, '  Alice & bob/../?  ');
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      '/api/audit?limit=200&q=Alice%20%26%20bob%2F..%2F%3F',
+    );
+  });
+
+  it('omits an empty or whitespace-only search', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ entries: [] })));
+
+    await getAudit(100, '');
+    await getAudit(100, '   ');
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/audit?limit=100');
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/audit?limit=100');
+  });
+
+  it('rejects an oversized search query before fetching', async () => {
+    await expect(getAudit(100, 'a'.repeat(101))).rejects.toBeInstanceOf(
+      EndpointValidationError,
+    );
+    await expect(
+      getAudit(100, 42 as unknown as string),
+    ).rejects.toBeInstanceOf(EndpointValidationError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects malformed member ids, codes, and audit limits before fetching', async () => {
     await expect(patchMemberRole(0, 'admin', '123456')).rejects.toBeInstanceOf(
       EndpointValidationError,
