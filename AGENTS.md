@@ -58,6 +58,20 @@ wrangler.toml             Generated/local, git ignored
 - Never commit `.env`, `.dev.vars`, `wrangler.toml`, generated resource IDs, or secrets.
 - Follow the Cloudflare setup guidance at `https://developers.cloudflare.com/agent-setup/prompt.md` before doing Cloudflare environment setup.
 
+## Backups and restores
+
+- **Redeploying does not wipe data.** `pnpm run deploy` replaces code only; it does not delete or reset D1/R2. Only fresh resources, a manual deletion, or the destructive seed lose data.
+- **Ask before an existing-instance setup, upgrade, or restore.** Request:
+  - a current D1 export (`pnpm wrangler d1 export <slug> --remote --output backup.sql`);
+  - the existing `.env`, or at minimum `TOTP_ENC_KEY` and any optional keys;
+  - the generated `wrangler.toml`.
+- Never commit, paste into source or chat, or log `.env` values, D1 dumps, or secrets. Treat a D1 dump as sensitive ciphertext and metadata, not a public archive.
+- **Fresh independent instance:** generate new `SETUP_TOKEN`, `TOTP_ENC_KEY`, and VAPID keys. Never copy keys from another deployment. Ask whether GIFs and push are wanted; request a KLIPY client key only if GIFs are wanted.
+- **Same-data restore or migration:** reuse the existing `TOTP_ENC_KEY`, or stored authenticator secrets cannot be decrypted. Reuse the existing VAPID keys only if you need to preserve current push subscriptions; otherwise generate new keys and have members re-subscribe.
+- **R2 is optional to back up.** It holds encrypted media/avatars only. Losing it loses cached media, not text, and retention still applies. Mirror it only if the operator wants it.
+- **The local `/settings` export is not a server backup.** It is plaintext, device-local, and excludes keys, tokens, TOTP secrets, and the outbox. Never present it as a replacement for D1.
+- **The seed is destructive.** `scripts/seed.ts` resets its target database and is development-only. Never run it against real data. Remote seeding still requires explicit `--remote --yes`.
+
 ## Configuration
 
 - Instance configuration comes from environment variables only. Parse it once at boot into a typed config object.

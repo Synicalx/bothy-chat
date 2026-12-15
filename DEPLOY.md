@@ -203,6 +203,20 @@ Expected: `Contact`, a future `Expires`, `Preferred-Languages: en`, and `Canonic
 
 ## Upgrades and backups
 
+`pnpm run deploy` replaces code only. It does not delete or reset D1 or R2. Data is lost only when you delete/recreate resources, restore into a fresh empty instance, or run the destructive development seed.
+
+Before an upgrade, migration, or restore, keep all three:
+
+1. **D1 export.** This holds accounts, channels, ciphertext, invites, push subscriptions, and encrypted TOTP secrets:
+   ```bash
+   pnpm wrangler d1 export <slug> --remote --output backup.sql
+   ```
+   Keep it outside the repository. Treat it as sensitive ciphertext and metadata, not a public archive.
+2. **`.env`.** Store a secure copy in a password manager or encrypted backup. `TOTP_ENC_KEY` is required to decrypt stored authenticator secrets; without it, members cannot log in after a restore. Optional `KLIPY_API_KEY` and VAPID values belong here too.
+3. **`wrangler.toml`.** Copy the generated file, or be ready to regenerate it and re-add the custom-domain and `/api/*` route. It contains resource IDs and public vars, not the private secrets.
+
+R2 is optional to back up. It holds encrypted media and avatars only, so losing it loses cached media, not message text; the 90-day retention still applies. Mirror it only if you want that data. The local `/settings` export is a plaintext copy of one device, not a server backup.
+
 Upgrade an existing instance:
 
 ```bash
@@ -216,13 +230,7 @@ pnpm wrangler d1 migrations apply bothy --remote --config wrangler.toml
 pnpm run deploy
 ```
 
-Migrations are forward only. Back up D1 before a data-changing upgrade:
-
-```bash
-pnpm wrangler d1 export bothy --remote --output backup.sql
-```
-
-R2 holds encrypted media blobs. Losing R2 loses cached media, not message text. The local `/settings` export is a plaintext copy of one device, not a server backup.
+Migrations are forward only. To restore into fresh resources, point the bindings at the new D1/R2/Pages resources, recreate `wrangler.toml`, restore the D1 export using Cloudflare's D1 import path (or apply migrations and import data only), upload the same secrets (including the original `TOTP_ENC_KEY` when restoring existing data), then deploy. Reusing the old VAPID keys preserves existing push subscriptions; new keys require members to re-subscribe. Walk the restore on a clean instance before relying on it.
 
 ## Secrets
 

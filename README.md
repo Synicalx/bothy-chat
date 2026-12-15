@@ -68,6 +68,21 @@ Your browser encrypts messages and uploaded files before they leave the device. 
 - The free tier is intended for a small group. A paid Cloudflare plan can raise the limits.
 - There are no direct messages, voice or video calls, presence, typing indicators, reactions, or message editing.
 
+## Backups
+
+Back up these three things before an upgrade, migration, or restore:
+
+1. **D1** — the accounts, channels, ciphertext, invites, push subscriptions, and encrypted TOTP secrets:
+   ```bash
+   pnpm wrangler d1 export <slug> --remote --output backup.sql
+   ```
+2. **`.env`** — keep a secure copy in a password manager or encrypted backup. `TOTP_ENC_KEY` is required to decrypt stored authenticator secrets; without it, members cannot log in after a restore. The optional KLIPY and VAPID values also belong here.
+3. **`wrangler.toml`** — the generated resource IDs, bindings, vars, and route. It is git-ignored; copy it or be prepared to regenerate it and re-add the route.
+
+`pnpm run deploy` does not delete D1 or R2 data. Only fresh resources, a manual deletion, or the destructive development seed lose data. R2 holds encrypted media and avatars only, so losing it loses cached media, not message text. The `/settings` export is a plaintext copy of one device, not a server backup.
+
+Never commit `.env`, `wrangler.toml`, a D1 dump, or any key. See [DEPLOY.md](DEPLOY.md) for the full restore path.
+
 ## Development
 
 Requirements: Node.js 26.15.0 or later, pnpm, and a Cloudflare account for deployment.
